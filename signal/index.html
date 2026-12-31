@@ -58,6 +58,18 @@
     box-shadow: 0 8px 24px rgba(0,0,0,0.34);
   }
   .title-pill { padding: 7px 12px; border-radius: 999px; }
+  .status-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 6px 12px; border-radius: 999px;
+    font-size: 12px; font-weight: 700; line-height: 1.2;
+    white-space: nowrap; flex-shrink: 0;
+    color: var(--text-dim);
+  }
+  .status-badge.ok {
+    color: #8dffb5;
+    background: rgba(20, 62, 36, 0.92);
+    border-color: rgba(43, 227, 109, 0.55);
+  }
   .title-pill h1 { margin: 0; font-size: 14px; font-weight: 800; letter-spacing: -0.02em; }
   .right-pills { display: flex; align-items: center; gap: 6px; pointer-events: none; }
   .legend-pill {
@@ -592,6 +604,7 @@
         <p id="cwCoords" class="hint"></p>
         <div class="row" style="margin-top:4px;">
           <button id="psMove" class="btn" type="button">📍 위치 수정</button>
+          <button id="psResetSignal" class="btn" type="button" style="color:#ffd984;border-color:rgba(245,185,66,0.45);">🔄 초기화</button>
           <button id="psHide" class="btn" style="color:#ffb4ae;" type="button">🗑 지도에서 제외</button>
         </div>
       </section>
@@ -654,6 +667,9 @@
     dot.title = ok ? "실시간 동기화 연결됨 (모든 기기 공유)" : "동기화 재연결 중";
   }
 
+  function fbDelete(path) {
+    return fetch(FB_BASE + "/" + path + ".json", { method: "DELETE" }).catch(() => {});
+  }
   function fbPut(path, val) {
     return fetch(FB_BASE + "/" + path + ".json", {
       method: "PUT",
@@ -662,6 +678,22 @@
     }).catch(() => {});
   }
 
+  function resetSignal(id) {
+    localStorage.removeItem(anchorKey(id));
+    localStorage.removeItem(cfgKey(id));
+    if (fbState.anchors) delete fbState.anchors[id];
+    if (fbState.cfgs) delete fbState.cfgs[id];
+    fbDelete("anchors/" + encodeURIComponent(id));
+    fbDelete("cfgs/" + encodeURIComponent(id));
+    const cw = allCrosswalks.find(c => c.id === id);
+    if (cw) {
+      document.getElementById("redInput").value = cw.red || 90;
+      document.getElementById("greenInput").value = cw.green || 30;
+    }
+    rebuildOverlays();
+    updateUI();
+    showToast("기본값(미설정)으로 초기화했어요!");
+  }
   function applyFbMirror() {
     if (fbState.anchors && typeof fbState.anchors === "object") {
       Object.entries(fbState.anchors).forEach(([id, v]) => {
@@ -1152,7 +1184,7 @@
       document.getElementById("cycleText").textContent = "빨강 " + st.cfg.red + "초 / 초록 " + st.cfg.green + "초";
       document.getElementById("anchorText").textContent = st.anchor ? "보정됨" : "미보정";
       const db = document.getElementById("detailBadge");
-      db.textContent = st.anchor ? (st.cfg.measured ? "실측 + 보정됨" : "시간 보정됨") : "예시 · 보정 전";
+      db.textContent = st.anchor ? (st.cfg.measured ? "실측 + 보정됨" : "시간 보정됨") : "기본값 · 미설정";
       db.classList.toggle("ok", !!st.anchor);
     }
 
@@ -1273,6 +1305,10 @@
       document.getElementById("redInput").value = r; document.getElementById("greenInput").value = g;
       updateUI();
     }
+  });
+  document.getElementById("psResetSignal").addEventListener("click", () => {
+    if (!selectedId) return;
+    resetSignal(selectedId);
   });
   document.getElementById("recReset").addEventListener("click", () => {
     recState = { step: 0, tRedStart: 0, tGreenStart: 0 };
