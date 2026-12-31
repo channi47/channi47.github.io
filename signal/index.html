@@ -149,8 +149,13 @@
 
   /* Kakao CustomOverlay Pins */
   .cw-hit {
-    cursor: pointer;
+    cursor: pointer; touch-action: none;
     display: flex; align-items: center; justify-content: center;
+  }
+  .cw-hit.dragging { transform: scale(1.35); z-index: 999; cursor: grabbing; }
+  .cw-hit.dragging .cw-dot-sig,
+  .cw-hit.dragging .cw-marker-pill {
+    box-shadow: 0 0 0 5px rgba(254,229,0,0.55), 0 8px 20px rgba(0,0,0,0.65);
     user-select: none;
   }
   .cw-dot-sig {
@@ -619,6 +624,7 @@
   let drawPts = [];
   let drawTmpOverlays = [];
   let pendingDrawn = null;
+  let dragState = null; // { id, cw, wrap, startX, startY, timer, active, moved, suppressClick }
   let recState = { step: 0, tRedStart: 0, tGreenStart: 0 };
 
   function showToast(msg) {
@@ -747,6 +753,84 @@
     } catch {}
     return { lat: cw.lat, lng: cw.lon, p1: cw.p1, p2: cw.p2, lengthNum: cw.lengthNum, angle: cw.angle };
   }
+  function shiftCwTo(cw, newLat, newLng) {
+    const cur = getCwLatLng(cw);
+    const dLat = newLat - cur.lat;
+    const dLng = newLng - cur.lng;
+    const obj = {
+      lat: Number(newLat.toFixed(6)),
+      lon: Number(newLng.toFixed(6)),
+      lengthNum: cur.lengthNum !== undefined ? cur.lengthNum : cw.lengthNum,
+      angle: cur.angle !== undefined ? cur.angle : cw.angle
+    };
+    if (cur.p1 && cur.p2) {
+      obj.p1 = { lat: Number((cur.p1.lat + dLat).toFixed(6)), lng: Number((cur.p1.lng + dLng).toFixed(6)) };
+      obj.p2 = { lat: Number((cur.p2.lat + dLat).toFixed(6)), lng: Number((cur.p2.lng + dLng).toFixed(6)) };
+    }
+    localStorage.setItem(posKey(cw.id), JSON.stringify(obj));
+    if (!fbState.positions) fbState.positions = {};
+    fbState.positions[cw.id] = obj;
+    fbPut("positions/" + encodeURIComponent(cw.id), obj);
+  }
+  function getDragPt(e) {
+    if (e.touches && e.touches[0]) return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    if (e.changedTouches && e.changedTouches[0]) return { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY };
+    return { x: e.clientX, y: e.clientY };
+  }
+  function onGlobalDragMove(ev) {
+    if (!dragState) return;
+    const pt = getDragPt(ev);
+    if (!dragState.active) {
+      if (Math.hypot(pt.x - dragState.startX, pt.y - dragState.startY) > 10) {
+        clearTimeout(dragState.timer);
+        dragState = null;
+      }
+      return;
+    }
+    ev.preventDefault();
+    ev.stopPropagation();
+    dragState.moved = true;
+    const proj = map.getProjection();
+    const mapRect = document.getElementById("map").getBoundingClientRect();
+    const ll = proj.coordsFromContainerPoint(new kakao.maps.Point(pt.x - mapRect.left, pt.y - mapRect.top));
+    const o = overlays[dragState.id];
+    if (o) {
+      o.pin.setPosition(ll);
+      const cur = getCwLatLng(dragState.cw);
+      const dLat = ll.getLat() - cur.lat;
+      const dLng = ll.getLng() - cur.lng;
+      const nextPath = zebraPath(dragState.cw).map(p => new kakao.maps.LatLng(p.getLat() + dLat, p.getLng() + dLng));
+      o.zebraBg.setPath(nextPath);
+      o.zebraDash.setPath(nextPath);
+    }
+  }
+  function onGlobalDragEnd(ev) {
+    if (!dragState) return;
+    clearTimeout(dragState.timer);
+    const ds = dragState;
+    if (ds.active) {
+      ds.wrap.classList.remove("dragging");
+      if (map) map.setDraggable(true);
+      ds.suppressClick = true;
+      if (ds.moved) {
+        const pt = getDragPt(ev);
+        const proj = map.getProjection();
+        const mapRect = document.getElementById("map").getBoundingClientRect();
+        const ll = proj.coordsFromContainerPoint(new kakao.maps.Point(pt.x - mapRect.left, pt.y - mapRect.top));
+        shiftCwTo(ds.cw, ll.getLat(), ll.getLng());
+        rebuildOverlays();
+        showToast("위치를 옮겨 실시간 저장했어요!");
+      }
+      setTimeout(() => { if (dragState === ds) dragState = null; }, 220);
+    } else {
+      dragState = null;
+    }
+  }
+  window.addEventListener("touchmove", onGlobalDragMove, { passive: false });
+  window.addEventListener("mousemove", onGlobalDragMove);
+  window.addEventListener("touchend", onGlobalDragEnd);
+  window.addEventListener("mouseup", onGlobalDragEnd);
+
   function setCwGeometry(id, p1, p2) {
     const cLat = (p1.lat + p2.lat) / 2;
     const cLng = (p1.lng + p2.lng) / 2;
@@ -883,9 +967,25 @@
     }
     wrap.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      if (moveModeId) return;
+      if (moveModeId || (dragState && dragState.suppressClick)) return;
       openPreview(cw.id);
     });
+    const onDown = (ev) => {
+      if (drawMode || moveModeId) return;
+      if (ev.type === "mousedown" && ev.button !== 0) return;
+      const pt = getDragPt(ev);
+      const timer = setTimeout(() => {
+        if (!dragState || dragState.id !== cw.id) return;
+        dragState.active = true;
+        wrap.classList.add("dragging");
+        if (map) map.setDraggable(false);
+        if (navigator.vibrate) try { navigator.vibrate(25); } catch {}
+        showToast("드래그해서 옮기고 떼면 저장돼요!");
+      }, 450);
+      dragState = { id: cw.id, cw, wrap, startX: pt.x, startY: pt.y, timer, active: false, moved: false, suppressClick: false };
+    };
+    wrap.addEventListener("touchstart", onDown, { passive: true });
+    wrap.addEventListener("mousedown", onDown);
     return { wrap, wantPill, visualState };
   }
 
