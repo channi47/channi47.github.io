@@ -397,8 +397,9 @@
 
 <section id="mapView" class="view active">
   <div class="map-topbar">
-    <div class="title-pill">
+    <div class="title-pill" style="display:flex;align-items:center;gap:6px;">
       <h1>평촌 신호등</h1>
+      <span id="liveDot" title="실시간 동기화 연결 중" style="width:7px;height:7px;border-radius:50%;background:#64748b;display:inline-block;transition:background-color 0.3s,box-shadow 0.3s;"></span>
     </div>
     <div class="right-pills">
       <div class="legend-pill" title="초록 / 빨강 / 기본값"><span class="legend-dot g"></span><span class="legend-dot r"></span><span class="legend-dot u"></span></div>
@@ -629,8 +630,110 @@
   function loadHidden() {
     try { return new Set(JSON.parse(localStorage.getItem(LS_HIDDEN) || "[]")); } catch { return new Set(); }
   }
+  // ===== Firebase Realtime Database Live Sync (REST + SSE, zero heavy SDK) =====
+  const FB_BASE = "https://pyeongchon-signal-default-rtdb.firebaseio.com/state";
+  let baseCrosswalks = [];
+  let fbState = { anchors: {}, cfgs: {}, positions: {}, custom: {}, hidden: {} };
+
+  function setLiveStatus(ok) {
+    const dot = document.getElementById("liveDot");
+    if (!dot) return;
+    dot.style.background = ok ? "#2be36d" : "#f59e0b";
+    dot.style.boxShadow = ok ? "0 0 8px rgba(43,227,109,0.85)" : "none";
+    dot.title = ok ? "실시간 동기화 연결됨 (모든 기기 공유)" : "동기화 재연결 중";
+  }
+
+  function fbPut(path, val) {
+    return fetch(FB_BASE + "/" + path + ".json", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(val)
+    }).catch(() => {});
+  }
+
+  function applyFbMirror() {
+    if (fbState.anchors && typeof fbState.anchors === "object") {
+      Object.entries(fbState.anchors).forEach(([id, v]) => {
+        if (v && typeof v.ts === "number") localStorage.setItem(anchorKey(id), JSON.stringify(v));
+      });
+    }
+    if (fbState.cfgs && typeof fbState.cfgs === "object") {
+      Object.entries(fbState.cfgs).forEach(([id, v]) => {
+        if (v && v.red >= 10 && v.green >= 5) localStorage.setItem(cfgKey(id), JSON.stringify(v));
+      });
+    }
+    if (fbState.positions && typeof fbState.positions === "object") {
+      Object.entries(fbState.positions).forEach(([id, v]) => {
+        if (v && typeof v.lat === "number") localStorage.setItem(posKey(id), JSON.stringify(v));
+      });
+    }
+    if (fbState.hidden && typeof fbState.hidden === "object") {
+      const hList = Object.keys(fbState.hidden).filter(k => fbState.hidden[k]);
+      localStorage.setItem(LS_HIDDEN, JSON.stringify(hList));
+    }
+    if (fbState.custom && typeof fbState.custom === "object") {
+      const cList = Object.values(fbState.custom).filter(v => v && v.id);
+      localStorage.setItem(LS_CUSTOM, JSON.stringify(cList));
+      if (baseCrosswalks.length) {
+        allCrosswalks = baseCrosswalks.concat(cList);
+      }
+    }
+    if (map) { rebuildOverlays(); updateUI(); }
+  }
+
+  function startFirebaseSync() {
+    // Initial snapshot load
+    fetch(FB_BASE + ".json")
+      .then(r => r.json())
+      .then(data => {
+        if (data && typeof data === "object") {
+          fbState = Object.assign({ anchors: {}, cfgs: {}, positions: {}, custom: {}, hidden: {} }, data);
+          applyFbMirror();
+        }
+        setLiveStatus(true);
+      })
+      .catch(() => setLiveStatus(false));
+
+    // Real-time Server-Sent Events stream across ALL phones & PCs
+    try {
+      const es = new EventSource(FB_BASE + ".json");
+      const handleMsg = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (!msg || msg.data === undefined) return;
+          setLiveStatus(true);
+          if (msg.path === "/") {
+            fbState = Object.assign({ anchors: {}, cfgs: {}, positions: {}, custom: {}, hidden: {} }, msg.data || {});
+            applyFbMirror();
+          } else {
+            const parts = msg.path.split("/").filter(Boolean);
+            if (parts.length === 1) {
+              fbState[parts[0]] = msg.data || {};
+              applyFbMirror();
+            } else if (parts.length === 2) {
+              if (!fbState[parts[0]]) fbState[parts[0]] = {};
+              if (msg.data === null) delete fbState[parts[0]][parts[1]];
+              else fbState[parts[0]][parts[1]] = msg.data;
+              applyFbMirror();
+            }
+          }
+        } catch {}
+      };
+      es.addEventListener("put", handleMsg);
+      es.addEventListener("patch", handleMsg);
+      es.onerror = () => setLiveStatus(false);
+    } catch {
+      setLiveStatus(false);
+    }
+  }
+
   function saveHidden(set) {
-    localStorage.setItem(LS_HIDDEN, JSON.stringify(Array.from(set)));
+    const arr = Array.from(set);
+    localStorage.setItem(LS_HIDDEN, JSON.stringify(arr));
+    const mapObj = {};
+    arr.forEach(id => { mapObj[id] = true; });
+    fbState.hidden = mapObj;
+    fbPut("hidden", mapObj);
   }
   function getCwLatLng(cw) {
     try {
@@ -646,13 +749,17 @@
     const dy = -(p2.lat - p1.lat) * 111000;
     const len = Math.max(4, Math.hypot(dx, dy));
     const ang = ((Math.atan2(dy, dx) * 180) / Math.PI + 180) % 180;
-    localStorage.setItem(posKey(id), JSON.stringify({
+    const obj = {
       lat: Number(cLat.toFixed(6)), lon: Number(cLng.toFixed(6)),
       p1: { lat: Number(p1.lat.toFixed(6)), lng: Number(p1.lng.toFixed(6)) },
       p2: { lat: Number(p2.lat.toFixed(6)), lng: Number(p2.lng.toFixed(6)) },
       lengthNum: Number(len.toFixed(1)), angle: Number(ang.toFixed(1))
-    }));
-    return { lat: cLat, lng: cLng, p1, p2, lengthNum: Number(len.toFixed(1)), angle: Number(ang.toFixed(1)) };
+    };
+    localStorage.setItem(posKey(id), JSON.stringify(obj));
+    if (!fbState.positions) fbState.positions = {};
+    fbState.positions[id] = obj;
+    fbPut("positions/" + encodeURIComponent(id), obj);
+    return obj;
   }
   function clearDrawTmp() {
     drawTmpOverlays.forEach(o => o.setMap(null));
@@ -681,7 +788,11 @@
     return { red: cw.red || 90, green: cw.green || 30, measured: false };
   }
   function saveCfg(id, red, green, measured) {
-    localStorage.setItem(cfgKey(id), JSON.stringify({ red: Math.round(red), green: Math.round(green), measured: !!measured }));
+    const obj = { red: Math.round(red), green: Math.round(green), measured: !!measured };
+    localStorage.setItem(cfgKey(id), JSON.stringify(obj));
+    if (!fbState.cfgs) fbState.cfgs = {};
+    fbState.cfgs[id] = obj;
+    fbPut("cfgs/" + encodeURIComponent(id), obj);
   }
   function loadAnchor(id) {
     try {
@@ -691,7 +802,11 @@
     return null;
   }
   function saveAnchor(id, phase) {
-    localStorage.setItem(anchorKey(id), JSON.stringify({ phase, ts: Date.now() }));
+    const obj = { phase, ts: Date.now() };
+    localStorage.setItem(anchorKey(id), JSON.stringify(obj));
+    if (!fbState.anchors) fbState.anchors = {};
+    fbState.anchors[id] = obj;
+    fbPut("anchors/" + encodeURIComponent(id), obj);
   }
 
   function computeState(cw, now) {
@@ -1081,6 +1196,9 @@
     };
     const list = loadCustom(); list.push(cw);
     localStorage.setItem(LS_CUSTOM, JSON.stringify(list));
+    if (!fbState.custom) fbState.custom = {};
+    fbState.custom[cw.id] = cw;
+    fbPut("custom/" + encodeURIComponent(cw.id), cw);
     allCrosswalks.push(cw);
     pendingDrawn = null;
     document.getElementById("newName").value = "";
@@ -1144,9 +1262,11 @@
     fetch("crosswalks.json")
       .then(r => r.json())
       .then(data => {
+        baseCrosswalks = data;
         allCrosswalks = data.concat(loadCustom());
         rebuildOverlays();
         updateUI();
+        startFirebaseSync();
       })
       .catch(() => showToast("횡단보도 데이터를 불러오지 못했어요"));
     setInterval(updateUI, 500);
