@@ -114,7 +114,7 @@
     display: flex; flex-direction: column; gap: 8px; z-index: 30;
     transition: bottom 0.22s ease;
   }
-  .map-controls.lifted { bottom: calc(258px + env(safe-area-inset-bottom)); }
+  .map-controls.lifted { bottom: calc(206px + env(safe-area-inset-bottom)); }
   .fab {
     width: 44px; height: 44px; border-radius: 14px;
     border: 1px solid var(--casing-edge);
@@ -489,15 +489,10 @@
         <div>
           <div id="psPhaseLabel" style="font-size:13px;font-weight:700;color:var(--accent);margin-bottom:2px;">기본값 · 미설정</div>
           <div id="psTimeNum" class="ps-big-digits" style="color:#94a3b8;">--:--</div>
-          <div id="psTimeSub" class="ps-time-sub">아래 버튼으로 실시간 측정 시작</div>
+          <div id="psTimeSub" class="ps-time-sub">⚙ 설정을 눌러 보정·측정 시작</div>
         </div>
       </div>
       <div class="ps-bar-track"><div id="psBarFill" class="ps-bar-fill" style="width:100%;"></div></div>
-    </div>
-
-    <div class="ps-sync-row">
-      <button id="psSyncGreen" class="ps-qbtn green" style="flex:1;min-height:42px;font-size:13px;" type="button">🟢 지금 초록</button>
-      <button id="psSyncRed" class="ps-qbtn red" style="flex:1;min-height:42px;font-size:13px;" type="button">🔴 지금 빨강</button>
     </div>
   </div>
 
@@ -1225,7 +1220,7 @@
           document.getElementById("psTimeNum").textContent = "--:--";
           document.getElementById("psTimeNum").style.color = "#94a3b8";
           document.getElementById("psBarFill").style.width = "100%";
-          document.getElementById("psTimeSub").textContent = "기본 " + st.cfg.red + "초/" + st.cfg.green + "초 · 아래 버튼으로 시작";
+          document.getElementById("psTimeSub").textContent = "기본 " + st.cfg.red + "초/" + st.cfg.green + "초 · ⚙ 설정에서 시작";
         }
       }
     }
@@ -1291,8 +1286,6 @@
     closePreview(); rebuildOverlays(); showToast("지도에서 제외했어요");
   });
   document.getElementById("psOpenDetail").addEventListener("click", () => { if (selectedId) { updateGroupBtnLabel(selectedId); openDetail(selectedId); } });
-  document.getElementById("psSyncGreen").addEventListener("click", () => { if (selectedId) { const n = getGroupMembers(selectedId).length; saveAnchor(selectedId, "green"); showToast(n > 1 ? ("묶인 " + n + "곳을 초록으로 보정했어요!") : "초록 기준으로 보정했어요!"); updateUI(); } });
-  document.getElementById("psSyncRed").addEventListener("click", () => { if (selectedId) { const n = getGroupMembers(selectedId).length; saveAnchor(selectedId, "red"); showToast(n > 1 ? ("묶인 " + n + "곳을 빨강으로 보정했어요!") : "빨강 기준으로 보정했어요!"); updateUI(); } });
   document.getElementById("btnResetHidden").addEventListener("click", () => { localStorage.removeItem(LS_HIDDEN); fbState.hidden = {}; fbDelete("hidden"); rebuildOverlays(); showToast("제외한 신호등을 모두 복원했어요"); });
 
   document.getElementById("btnBack").addEventListener("click", () => {
