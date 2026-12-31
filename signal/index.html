@@ -1804,19 +1804,56 @@
     const SIGNAL_RELAY = "https://signal-relay.hcp9980.workers.dev";
     const ULSAN_CENTER = { lat: 35.5384, lng: 129.3114 };
     const ULSAN_DIRS = [
-      { k: "nt", label: "북" }, { k: "et", label: "동" },
-      { k: "st", label: "남" }, { k: "wt", label: "서" },
-      { k: "ne", label: "북동" }, { k: "se", label: "남동" },
-      { k: "sw", label: "남서" }, { k: "nw", label: "북서" }
+      { k: "nt", label: "북", dx: 0, dy: 1 },
+      { k: "et", label: "동", dx: 1, dy: 0 },
+      { k: "st", label: "남", dx: 0, dy: -1 },
+      { k: "wt", label: "서", dx: -1, dy: 0 },
+      { k: "ne", label: "북동", dx: 0.707, dy: 0.707 },
+      { k: "se", label: "남동", dx: 0.707, dy: -0.707 },
+      { k: "sw", label: "남서", dx: -0.707, dy: -0.707 },
+      { k: "nw", label: "북서", dx: -0.707, dy: 0.707 }
     ];
     let ulsanMap = null; // [{ crsrdId, crsrdNm, lat, lng }]
     let ulsanLive = {}; // crsrdId -> raw item
     let ulsanFetchedAt = 0;
     let ulsanRegDt = "";
-    let ulsanOverlays = {}; // crsrdId -> { ov, el }
+    let ulsanOverlays = {}; // crsrdId -> { ov, el, ix, stripes: { [dir]: { base, dash, lbl, lblEl } } }
     let ulsanActive = false;
     let ulsanPollTimer = null;
     let selectedLiveId = null;
+
+    function getDirCrosswalkPath(lat, lng, d) {
+      // 1 deg lat ≈ 111000m, 1 deg lng at 35.5°N ≈ 90400m
+      const distM = 17, halfLenM = 10;
+      const cx = lng + (d.dx * distM) / 90400;
+      const cy = lat + (d.dy * distM) / 111000;
+      // Perpendicular unit vector (-dy, dx)
+      const px = -d.dy, py = d.dx;
+      return [
+        new kakao.maps.LatLng(cy + (py * halfLenM) / 111000, cx + (px * halfLenM) / 90400),
+        new kakao.maps.LatLng(cy - (py * halfLenM) / 111000, cx - (px * halfLenM) / 90400)
+      ];
+    }
+    function getDirLabelPos(lat, lng, d) {
+      const distM = 28;
+      return new kakao.maps.LatLng(lat + (d.dy * distM) / 111000, lng + (d.dx * distM) / 90400);
+    }
+    function getActiveDirSignals(item) {
+      if (!item) return [];
+      const out = [];
+      for (const d of ULSAN_DIRS) {
+        const pStts = item[d.k + "PdsgSttsNm"], pMs = item[d.k + "PdsgRmndCs"];
+        const sStts = item[d.k + "StsgSttsNm"], sMs = item[d.k + "StsgRmndCs"];
+        const useP = pStts && pMs != null && !Number.isNaN(Number(pMs)) && Number(pMs) > 0;
+        const useS = sStts && sMs != null && !Number.isNaN(Number(sMs)) && Number(sMs) > 0;
+        if (!useP && !useS) continue;
+        const stts = useP ? pStts : sStts;
+        const rawMs = Number(useP ? pMs : sMs);
+        const isGreen = String(stts).toLowerCase().includes("allowed") || String(stts).toLowerCase().includes("green");
+        out.push({ d, kind: useP ? "보행" : "직진", isGreen, rawMs });
+      }
+      return out;
+    }
 
     function isInUlsan(lat, lng) {
       return lat >= 35.38 && lat <= 35.72 && lng >= 129.05 && lng <= 129.55;
@@ -1847,20 +1884,29 @@
       el.addEventListener("click", (e) => { e.stopPropagation(); openLiveSheet(ix.crsrdId); });
       return el;
     }
+    function clearUlsanEntry(entry) {
+      if (!entry) return;
+      entry.ov.setMap(null);
+      if (entry.stripes) {
+        Object.values(entry.stripes).forEach(s => {
+          s.base.setMap(null); s.dash.setMap(null); s.lbl.setMap(null);
+        });
+      }
+    }
     function renderUlsanOverlays() {
       if (!ulsanMap || !ulsanActive) {
-        Object.values(ulsanOverlays).forEach(o => o.ov.setMap(null));
+        Object.values(ulsanOverlays).forEach(clearUlsanEntry);
         return;
       }
       const b = map.getBounds();
       const sw = b.getSouthWest(), ne = b.getNorthEast();
       const level = map.getLevel();
-      const maxShown = level <= 4 ? 160 : (level <= 6 ? 80 : 40);
+      const maxShown = level <= 3 ? 60 : (level <= 4 ? 140 : (level <= 6 ? 80 : 40));
       let shown = 0;
       for (const ix of ulsanMap) {
         const inView = ix.lat >= sw.getLat() && ix.lat <= ne.getLat() && ix.lng >= sw.getLng() && ix.lng <= ne.getLng();
         if (!inView || shown >= maxShown) {
-          if (ulsanOverlays[ix.crsrdId]) ulsanOverlays[ix.crsrdId].ov.setMap(null);
+          if (ulsanOverlays[ix.crsrdId]) clearUlsanEntry(ulsanOverlays[ix.crsrdId]);
           continue;
         }
         shown++;
@@ -1870,27 +1916,87 @@
             position: new kakao.maps.LatLng(ix.lat, ix.lng),
             content: el, yAnchor: 0.5, xAnchor: 0.5, zIndex: 18
           });
-          ulsanOverlays[ix.crsrdId] = { ov, el, ix };
+          ulsanOverlays[ix.crsrdId] = { ov, el, ix, stripes: {} };
         }
-        ulsanOverlays[ix.crsrdId].ov.setMap(map);
+        const entry = ulsanOverlays[ix.crsrdId];
+        // When zoomed in (level <= 3), hide center pill in favor of directional crosswalk stripes!
+        entry.ov.setMap(level <= 3 ? null : map);
       }
       updateUlsanTicks();
     }
     function updateUlsanTicks() {
       if (!ulsanActive) return;
+      const level = map.getLevel();
+      const showStripes = level <= 3;
+      const b = map.getBounds();
+      const sw = b.getSouthWest(), ne = b.getNorthEast();
       for (const id of Object.keys(ulsanOverlays)) {
         const entry = ulsanOverlays[id];
-        if (!entry.ov.getMap()) continue;
-        const picked = pickLiveSignal(ulsanLive[id]);
-        if (!picked) {
-          entry.el.style.borderColor = "#475569";
-          entry.el.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#64748b;display:inline-block;"></span><span>·</span>';
-          continue;
+        const ix = entry.ix;
+        const inView = ix.lat >= sw.getLat() && ix.lat <= ne.getLat() && ix.lng >= sw.getLng() && ix.lng <= ne.getLng();
+        if (!inView) { clearUlsanEntry(entry); continue; }
+        const dirs = getActiveDirSignals(ulsanLive[id]);
+        if (showStripes && dirs.length > 0) {
+          entry.ov.setMap(null);
+          const activeKeys = {};
+          for (const sig of dirs) {
+            const dk = sig.d.k;
+            activeKeys[dk] = true;
+            const sec = liveRemainingSec(sig.rawMs);
+            const col = sig.isGreen ? "#16b857" : "#e03b31";
+            const dashCol = sig.isGreen ? "#eafff1" : "#ffeceb";
+            const badgeCol = sig.isGreen ? "#2be36d" : "#ff4d42";
+            if (!entry.stripes[dk]) {
+              const path = getDirCrosswalkPath(ix.lat, ix.lng, sig.d);
+              const base = new kakao.maps.Polyline({
+                path, strokeWeight: 9, strokeColor: col, strokeOpacity: 0.92, strokeStyle: "solid", zIndex: 14
+              });
+              const dash = new kakao.maps.Polyline({
+                path, strokeWeight: 5.5, strokeColor: dashCol, strokeOpacity: 0.95, strokeStyle: "shortdash", zIndex: 15
+              });
+              const lblEl = document.createElement("div");
+              lblEl.style.cssText = "padding:2px 6px;border-radius:999px;background:rgba(15,19,24,0.92);border:1.5px solid " + badgeCol + ";color:" + badgeCol + ";font-size:10px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.45);";
+              lblEl.addEventListener("click", (e) => { e.stopPropagation(); openLiveSheet(ix.crsrdId); });
+              kakao.maps.event.addListener(base, "click", () => openLiveSheet(ix.crsrdId));
+              kakao.maps.event.addListener(dash, "click", () => openLiveSheet(ix.crsrdId));
+              const lbl = new kakao.maps.CustomOverlay({
+                position: getDirLabelPos(ix.lat, ix.lng, sig.d),
+                content: lblEl, yAnchor: 0.5, xAnchor: 0.5, zIndex: 20
+              });
+              entry.stripes[dk] = { base, dash, lbl, lblEl };
+            }
+            const s = entry.stripes[dk];
+            s.base.setOptions({ strokeColor: col });
+            s.dash.setOptions({ strokeColor: dashCol });
+            s.lblEl.style.borderColor = badgeCol;
+            s.lblEl.style.color = badgeCol;
+            s.lblEl.textContent = sec + "s";
+            s.base.setMap(map);
+            s.dash.setMap(map);
+            s.lbl.setMap(map);
+          }
+          for (const dk of Object.keys(entry.stripes)) {
+            if (!activeKeys[dk]) {
+              entry.stripes[dk].base.setMap(null);
+              entry.stripes[dk].dash.setMap(null);
+              entry.stripes[dk].lbl.setMap(null);
+            }
+          }
+        } else {
+          // Zoomed out or no live dir data yet: hide stripes, show compact intersection pill
+          Object.values(entry.stripes || {}).forEach(s => { s.base.setMap(null); s.dash.setMap(null); s.lbl.setMap(null); });
+          entry.ov.setMap(map);
+          const picked = pickLiveSignal(ulsanLive[id]);
+          if (!picked) {
+            entry.el.style.borderColor = "#475569";
+            entry.el.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#64748b;display:inline-block;"></span><span>·</span>';
+          } else {
+            const sec = liveRemainingSec(picked.rawMs);
+            const col = picked.isGreen ? "#2be36d" : "#ff4d42";
+            entry.el.style.borderColor = col;
+            entry.el.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:' + col + ';display:inline-block;"></span><span style="color:' + col + ';">' + sec + 's</span>';
+          }
         }
-        const sec = liveRemainingSec(picked.rawMs);
-        const col = picked.isGreen ? "#2be36d" : "#ff4d42";
-        entry.el.style.borderColor = col;
-        entry.el.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:' + col + ';display:inline-block;"></span><span style="color:' + col + ';">' + sec + 's</span>';
       }
       if (selectedLiveId) renderLiveSheetDirs(selectedLiveId);
     }
@@ -1990,7 +2096,7 @@
     document.getElementById("btnRegionToggle").addEventListener("click", () => {
       if (!ulsanActive) {
         map.setCenter(new kakao.maps.LatLng(ULSAN_CENTER.lat, ULSAN_CENTER.lng));
-        map.setLevel(4);
+        map.setLevel(3);
         setUlsanMode(true);
       } else {
         map.setCenter(new kakao.maps.LatLng(HOME.lat, HOME.lng));
