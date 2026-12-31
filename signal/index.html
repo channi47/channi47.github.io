@@ -425,9 +425,9 @@
       <span id="liveDot" title="실시간 동기화 연결 중" style="width:7px;height:7px;border-radius:50%;background:#64748b;display:inline-block;transition:background-color 0.3s,box-shadow 0.3s;"></span>
     </div>
     <div class="right-pills">
-      <div class="legend-pill" title="보행(원형) · 차량(사각)" style="gap:7px;font-size:10px;font-weight:700;color:#cbd5e1;padding:0 9px;">
-        <span style="display:inline-flex;align-items:center;gap:3px;"><span style="width:7px;height:7px;border-radius:50%;background:#2be36d;display:inline-block;"></span>보행</span>
-        <span style="display:inline-flex;align-items:center;gap:3px;"><span style="width:7px;height:7px;border-radius:2px;background:#38bdf8;display:inline-block;"></span>차량</span>
+      <div class="layer-strip" id="modeStrip" role="group" aria-label="신호 유형 선택">
+        <button id="btnModePed" class="layer-btn active" type="button" style="display:inline-flex;align-items:center;gap:4px;"><span style="width:6px;height:6px;border-radius:50%;background:#2be36d;display:inline-block;"></span>보행</button>
+        <button id="btnModeCar" class="layer-btn" type="button" style="display:inline-flex;align-items:center;gap:4px;"><span style="width:6px;height:6px;border-radius:2px;background:#38bdf8;display:inline-block;"></span>차량</button>
       </div>
       <div class="layer-strip">
         <button class="layer-btn active" data-type="ROADMAP" type="button">지도</button>
@@ -659,8 +659,8 @@
       </div>
     </div>
     <div style="display:flex;flex-direction:column;gap:9px;background:var(--lens-bg);border:1px solid #242a32;border-radius:14px;padding:12px 13px;font-size:13px;line-height:1.45;">
-      <div><strong style="color:#8dffb5;">● 보행자 신호</strong> · 줄무늬 횡단보도와 원형 배지로 표시해요.</div>
-      <div><strong style="color:#7dd3fc;">■ 차량 신호</strong> · 실선 도로 바와 사각 배지(직진·좌회전)로 따로 표시해요.</div>
+      <div><strong style="color:#8dffb5;">● 보행</strong> · 상단 필터에서 <b>보행</b>을 고르면 횡단보도 신호만 보여요.</div>
+      <div><strong style="color:#7dd3fc;">■ 차량</strong> · <b>차량</b>을 고르면 직진·좌회전 도로 신호만 보여요.</div>
       <div><strong style="color:#ffe57f;">⚙ 함께 맞추기</strong> · <b>설정</b>에서 지금 색을 누르면 모든 기기에 공유돼요.</div>
     </div>
     <div style="font-size:11.5px;color:var(--text-dim);text-align:center;">
@@ -710,6 +710,7 @@
   let moveModeId = null;
   let onlyIntersections = false;
   let onlyCalibrated = false;
+  let signalMode = "ped"; // "ped" = 보행자 신호만, "car" = 차량 신호만
   let drawMode = null; // null | 'add' | 'move'
   let drawPts = [];
   let drawTmpOverlays = [];
@@ -1205,6 +1206,7 @@
   function rebuildOverlays() {
     if (!map) return;
     clearOverlays();
+    if (signalMode !== "ped") return;
     const hidden = loadHidden();
     document.getElementById("btnResetHidden").style.display = hidden.size > 0 ? "inline-flex" : "none";
     const now = Date.now();
@@ -1839,19 +1841,24 @@
       if (!item) return [];
       const out = [];
       for (const d of ULSAN_DIRS) {
-        const pStts = item[d.k + "PdsgSttsNm"], pMs = item[d.k + "PdsgRmndCs"];
-        const sStts = item[d.k + "StsgSttsNm"], sMs = item[d.k + "StsgRmndCs"];
-        const lStts = item[d.k + "LtsgSttsNm"], lMs = item[d.k + "LtsgRmndCs"];
-        const useP = pStts && pMs != null && !Number.isNaN(Number(pMs)) && Number(pMs) > 0;
-        const useS = sStts && sMs != null && !Number.isNaN(Number(sMs)) && Number(sMs) > 0;
-        const useL = lStts && lMs != null && !Number.isNaN(Number(lMs)) && Number(lMs) > 0;
-        if (!useP && !useS && !useL) continue;
-        const primaryType = useP ? "ped" : "car";
-        const stts = useP ? pStts : (useS ? sStts : lStts);
-        const rawMs = Number(useP ? pMs : (useS ? sMs : lMs));
-        const kind = useP ? "보행" : (useS ? "직진" : "좌회전");
-        const isGreen = String(stts).toLowerCase().includes("allowed") || String(stts).toLowerCase().includes("green");
-        out.push({ d, primaryType, kind, isGreen, rawMs, hasPed: !!useP, hasCar: !!(useS || useL) });
+        if (signalMode === "ped") {
+          const pStts = item[d.k + "PdsgSttsNm"], pMs = item[d.k + "PdsgRmndCs"];
+          const useP = pStts && pMs != null && !Number.isNaN(Number(pMs)) && Number(pMs) > 0;
+          if (!useP) continue;
+          const isGreen = String(pStts).toLowerCase().includes("allowed") || String(pStts).toLowerCase().includes("green");
+          out.push({ d, primaryType: "ped", kind: "보행", isGreen, rawMs: Number(pMs) });
+        } else {
+          const sStts = item[d.k + "StsgSttsNm"], sMs = item[d.k + "StsgRmndCs"];
+          const lStts = item[d.k + "LtsgSttsNm"], lMs = item[d.k + "LtsgRmndCs"];
+          const useS = sStts && sMs != null && !Number.isNaN(Number(sMs)) && Number(sMs) > 0;
+          const useL = lStts && lMs != null && !Number.isNaN(Number(lMs)) && Number(lMs) > 0;
+          if (!useS && !useL) continue;
+          const stts = useS ? sStts : lStts;
+          const rawMs = Number(useS ? sMs : lMs);
+          const kind = useS ? "직진" : "좌회전";
+          const isGreen = String(stts).toLowerCase().includes("allowed") || String(stts).toLowerCase().includes("green");
+          out.push({ d, primaryType: "car", kind, isGreen, rawMs });
+        }
       }
       return out;
     }
@@ -1861,8 +1868,8 @@
     }
     function pickLiveSignal(item) {
       if (!item) return null;
-      // Prefer pedestrian signal (Pdsg), fallback vehicle straight (Stsg), then left-turn (Ltsg)
-      for (const sig of ["Pdsg", "Stsg", "Ltsg"]) {
+      const sigs = signalMode === "ped" ? ["Pdsg"] : ["Stsg", "Ltsg"];
+      for (const sig of sigs) {
         for (const d of ULSAN_DIRS) {
           const stts = item[d.k + sig + "SttsNm"];
           const rawMs = item[d.k + sig + "RmndCs"];
@@ -1978,9 +1985,8 @@
             s.dash.setOptions({ strokeWeight: isPed ? 5.5 : 4.5, strokeColor: innerCol, strokeStyle: isPed ? "shortdash" : "solid" });
             s.lblEl.style.borderRadius = isPed ? "999px" : "5px";
             s.lblEl.style.borderColor = borderCol;
-            s.lblEl.innerHTML = isPed
-              ? '<span style="color:' + badgeCol + ';">' + sec + 's</span>'
-              : '<span style="color:#7dd3fc;font-size:9px;">차</span><span style="color:' + badgeCol + ';">' + sec + 's</span>';
+            s.lblEl.style.color = badgeCol;
+            s.lblEl.textContent = sec + "s";
             s.base.setMap(map);
             s.dash.setMap(map);
             s.lbl.setMap(map);
@@ -1993,9 +1999,7 @@
               const col = picked.isGreen ? "#2be36d" : "#ff4d42";
               entry.el.style.borderRadius = picked.isPed ? "999px" : "6px";
               entry.el.style.borderColor = picked.isPed ? col : "#38bdf8";
-              entry.el.innerHTML = picked.isPed
-                ? '<span style="width:7px;height:7px;border-radius:50%;background:' + col + ';display:inline-block;"></span><span style="color:' + col + ';">' + sec + 's</span>'
-                : '<span style="font-size:9px;color:#7dd3fc;">차</span><span style="color:' + col + ';">' + sec + 's</span>';
+              entry.el.innerHTML = '<span style="color:' + col + ';">' + sec + 's</span>';
             }
           }
           for (const dk of Object.keys(entry.stripes)) {
@@ -2006,10 +2010,14 @@
             }
           }
         } else {
-          // Zoomed out or no live dir data yet: hide stripes, show compact intersection pill
+          // Zoomed out, filtered out, or no live dir data yet
           Object.values(entry.stripes || {}).forEach(s => { s.base.setMap(null); s.dash.setMap(null); s.lbl.setMap(null); });
-          entry.ov.setMap(map);
           const picked = pickLiveSignal(ulsanLive[id]);
+          if (signalMode === "ped" && !picked) {
+            entry.ov.setMap(null);
+            continue;
+          }
+          entry.ov.setMap(map);
           if (!picked) {
             entry.el.style.borderRadius = "999px";
             entry.el.style.borderColor = "#475569";
@@ -2019,9 +2027,7 @@
             const col = picked.isGreen ? "#2be36d" : "#ff4d42";
             entry.el.style.borderRadius = picked.isPed ? "999px" : "6px";
             entry.el.style.borderColor = picked.isPed ? col : "#38bdf8";
-            entry.el.innerHTML = picked.isPed
-              ? '<span style="width:7px;height:7px;border-radius:50%;background:' + col + ';display:inline-block;"></span><span style="color:' + col + ';">' + sec + 's</span>'
-              : '<span style="font-size:9px;color:#7dd3fc;">차</span><span style="color:' + col + ';">' + sec + 's</span>';
+            entry.el.innerHTML = '<span style="color:' + col + ';">' + sec + 's</span>';
           }
         }
       }
@@ -2136,6 +2142,24 @@
         // silent retry next cycle
       }
     }
+    function setSignalMode(mode, silent) {
+      signalMode = mode;
+      const bPed = document.getElementById("btnModePed");
+      const bCar = document.getElementById("btnModeCar");
+      if (bPed) bPed.classList.toggle("active", mode === "ped");
+      if (bCar) bCar.classList.toggle("active", mode === "car");
+      closePreview();
+      closeLiveSheet();
+      rebuildOverlays();
+      if (ulsanActive) { renderUlsanOverlays(); updateUlsanTicks(); }
+      if (!silent) {
+        if (mode === "ped" && ulsanActive) showToast("울산은 실시간 보행자 신호가 아직 없어요 (차량에서 확인)");
+        else if (mode === "car" && !ulsanActive) showToast("평촌은 차량 신호 데이터가 아직 없어요 (보행에서 확인)");
+      }
+    }
+    document.getElementById("btnModePed").addEventListener("click", () => setSignalMode("ped", false));
+    document.getElementById("btnModeCar").addEventListener("click", () => setSignalMode("car", false));
+
     function setUlsanMode(on) {
       const btn = document.getElementById("btnRegionToggle");
       if (on === ulsanActive) return;
@@ -2143,13 +2167,13 @@
       btn.textContent = on ? "평촌으로" : "울산 실시간";
       btn.classList.toggle("active", on);
       if (on) {
-        closePreview();
+        setSignalMode("car", true);
         loadUlsanMapOnce().then(() => { renderUlsanOverlays(); pollUlsanLive(); });
         clearInterval(ulsanPollTimer);
         ulsanPollTimer = setInterval(pollUlsanLive, 10000);
-        showToast("울산 실시간 신호 399곳 연결됨 (10초 갱신)");
+        showToast("울산 실시간 차량 신호 399곳 연결됨 (10초 갱신)");
       } else {
-        closeLiveSheet();
+        setSignalMode("ped", true);
         clearInterval(ulsanPollTimer);
         ulsanPollTimer = null;
         renderUlsanOverlays();
