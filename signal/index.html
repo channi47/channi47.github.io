@@ -162,6 +162,7 @@
   /* Kakao CustomOverlay Pins */
   .cw-hit {
     cursor: pointer; touch-action: none;
+    min-width: 28px; min-height: 28px;
     display: flex; align-items: center; justify-content: center;
   }
   .cw-hit.dragging { transform: scale(1.35); z-index: 999; cursor: grabbing; }
@@ -447,6 +448,7 @@
   <div id="mapToast" class="map-toast"></div>
 
   <div id="mapBottom" class="map-bottom">
+    <button id="btnCalFilter" class="bottom-btn" type="button">보정됨만</button>
     <button id="btnInterFilter" class="bottom-btn" type="button">교차로만</button>
     <button id="btnOpenAdd" class="bottom-btn accent" type="button">+ 추가</button>
     <button id="btnResetHidden" class="bottom-btn" type="button" style="display:none;">복원</button>
@@ -466,7 +468,7 @@
       <button id="psOpenDetail" class="ps-gear-btn" type="button">⚙ 설정</button>
     </div>
 
-    <div id="psHousing" class="ps-housing red">
+    <div id="psHousing" class="ps-housing unset">
       <div class="ps-led-row">
         <div class="ps-lamp-box">
           <svg class="ps-svg" viewBox="0 0 64 80">
@@ -485,12 +487,12 @@
           </svg>
         </div>
         <div>
-          <div id="psPhaseLabel" style="font-size:13px;font-weight:700;color:var(--accent);margin-bottom:2px;">지금 빨강</div>
-          <div id="psTimeNum" class="ps-big-digits">0:00</div>
-          <div id="psTimeSub" class="ps-time-sub">예시 · 초록까지</div>
+          <div id="psPhaseLabel" style="font-size:13px;font-weight:700;color:var(--accent);margin-bottom:2px;">기본값 · 미설정</div>
+          <div id="psTimeNum" class="ps-big-digits" style="color:#94a3b8;">--:--</div>
+          <div id="psTimeSub" class="ps-time-sub">아래 버튼으로 실시간 측정 시작</div>
         </div>
       </div>
-      <div class="ps-bar-track"><div id="psBarFill" class="ps-bar-fill" style="width:50%;"></div></div>
+      <div class="ps-bar-track"><div id="psBarFill" class="ps-bar-fill" style="width:100%;"></div></div>
     </div>
 
     <div class="ps-sync-row">
@@ -633,6 +635,7 @@
   let selectedId = null;
   let moveModeId = null;
   let onlyIntersections = false;
+  let onlyCalibrated = false;
   let drawMode = null; // null | 'add' | 'move'
   let drawPts = [];
   let drawTmpOverlays = [];
@@ -1032,6 +1035,8 @@
       if (hidden.has(cw.id)) return;
       if (cw.hasSignal === false && !cw.custom) return;
       if (onlyIntersections && cw.isIntersection === false && !cw.custom) return;
+      const stCheck = computeState(cw, now);
+      if (onlyCalibrated && !stCheck.anchor) return;
 
       const isSel = cw.id === selectedId;
       const st = computeState(cw, now);
@@ -1041,12 +1046,12 @@
       const phaseColor = visualState === "green" ? "#16b857" : (visualState === "red" ? "#e03b31" : "#64748b");
       const dashColor = visualState === "green" ? "#eafff1" : (visualState === "red" ? "#ffeceb" : "#f1f5f9");
       const zebraBg = new kakao.maps.Polyline({
-        path, strokeWeight: isSel ? 12 : (isSet ? 9 : 7), strokeColor: isSel ? "#fee500" : phaseColor,
-        strokeOpacity: isSet ? 0.94 : 0.78, strokeStyle: "solid", zIndex: isSel ? 4 : (isSet ? 3 : 2)
+        path, strokeWeight: isSel ? 12 : (isSet ? 10 : 6), strokeColor: isSel ? "#fee500" : phaseColor,
+        strokeOpacity: isSet ? 0.96 : 0.48, strokeStyle: "solid", zIndex: isSel ? 4 : (isSet ? 3 : 2)
       });
       const zebraDash = new kakao.maps.Polyline({
-        path, strokeWeight: isSel ? 6 : (isSet ? 5 : 4), strokeColor: dashColor,
-        strokeOpacity: isSet ? 0.98 : 0.9, strokeStyle: "shortdash", zIndex: isSel ? 5 : 3
+        path, strokeWeight: isSel ? 6 : (isSet ? 5 : 3), strokeColor: dashColor,
+        strokeOpacity: isSet ? 0.98 : 0.68, strokeStyle: "shortdash", zIndex: isSel ? 5 : 3
       });
       zebraBg.setMap(map);
       zebraDash.setMap(map);
@@ -1070,8 +1075,8 @@
     const vs = o.visualState || "unset";
     const phaseColor = vs === "green" ? "#16b857" : (vs === "red" ? "#e03b31" : "#64748b");
     const isSet = vs !== "unset";
-    o.zebraBg.setOptions({ strokeWeight: isSel ? 12 : (isSet ? 9 : 7), strokeColor: isSel ? "#fee500" : phaseColor, zIndex: isSel ? 4 : (isSet ? 3 : 2) });
-    o.zebraDash.setOptions({ strokeWeight: isSel ? 6 : (isSet ? 5 : 4), zIndex: isSel ? 5 : 3 });
+    o.zebraBg.setOptions({ strokeWeight: isSel ? 12 : (isSet ? 10 : 6), strokeColor: isSel ? "#fee500" : phaseColor, strokeOpacity: isSel ? 0.98 : (isSet ? 0.96 : 0.48), zIndex: isSel ? 4 : (isSet ? 3 : 2) });
+    o.zebraDash.setOptions({ strokeWeight: isSel ? 6 : (isSet ? 5 : 3), strokeOpacity: isSel ? 1 : (isSet ? 0.98 : 0.68), zIndex: isSel ? 5 : 3 });
     o.el.classList.toggle("selected", isSel);
   }
 
@@ -1115,8 +1120,8 @@
         const isSel = cw.id === selectedId;
         const phaseColor = visualState === "green" ? "#16b857" : (visualState === "red" ? "#e03b31" : "#64748b");
         const dashColor = visualState === "green" ? "#eafff1" : (visualState === "red" ? "#ffeceb" : "#f1f5f9");
-        o.zebraBg.setOptions({ strokeColor: isSel ? "#fee500" : phaseColor, strokeWeight: isSel ? 12 : (isSet ? 9 : 7), strokeOpacity: isSet ? 0.94 : 0.78 });
-        o.zebraDash.setOptions({ strokeColor: dashColor, strokeWeight: isSel ? 6 : (isSet ? 5 : 4) });
+        o.zebraBg.setOptions({ strokeColor: isSel ? "#fee500" : phaseColor, strokeWeight: isSel ? 12 : (isSet ? 10 : 6), strokeOpacity: isSet ? 0.96 : 0.48 });
+        o.zebraDash.setOptions({ strokeColor: dashColor, strokeWeight: isSel ? 6 : (isSet ? 5 : 3), strokeOpacity: isSet ? 0.98 : 0.68 });
         const dot = o.el.querySelector(".cw-dot-sig");
         if (dot) dot.className = "cw-dot-sig " + visualState + (cw.isIntersection === false ? " mid" : "");
       }
@@ -1246,6 +1251,15 @@
     b.classList.add("active");
     map.setMapTypeId(b.dataset.type === "HYBRID" ? kakao.maps.MapTypeId.HYBRID : kakao.maps.MapTypeId.ROADMAP);
   }));
+  document.getElementById("btnCalFilter").addEventListener("click", () => {
+    onlyCalibrated = !onlyCalibrated;
+    const btn = document.getElementById("btnCalFilter");
+    btn.style.background = onlyCalibrated ? "#2be36d" : "";
+    btn.style.color = onlyCalibrated ? "#08140c" : "";
+    btn.textContent = onlyCalibrated ? "보정됨만 ✓" : "보정됨만";
+    rebuildOverlays();
+    showToast(onlyCalibrated ? "실시간 보정된 신호등만 보여드려요" : "전체 신호등을 표시해요");
+  });
   document.getElementById("btnInterFilter").addEventListener("click", () => {
     onlyIntersections = !onlyIntersections;
     const btn = document.getElementById("btnInterFilter");
