@@ -158,7 +158,10 @@
   }
   .cw-dot-sig.green { background: #22d660; }
   .cw-dot-sig.red { background: #ff4d42; }
-  .cw-dot-sig.mid { width: 7px; height: 7px; opacity: 0.78; }
+  .cw-dot-sig.unset { background: #64748b; opacity: 0.9; }
+  .cw-dot-sig.mid { width: 7px; height: 7px; opacity: 0.72; }
+  .legend-dot.u { background: #64748b; }
+  .ps-housing.unset { --accent: #94a3b8; --accent-dim: rgba(148,163,184,0.14); --accent-glow: rgba(148,163,184,0.22); }
   .cw-hit.selected .cw-dot-sig {
     transform: scale(1.45);
     border-color: #fee500;
@@ -398,7 +401,7 @@
       <h1>평촌 신호등</h1>
     </div>
     <div class="right-pills">
-      <div class="legend-pill" title="초록/빨강"><span class="legend-dot g"></span><span class="legend-dot r"></span></div>
+      <div class="legend-pill" title="초록 / 빨강 / 기본값"><span class="legend-dot g"></span><span class="legend-dot r"></span><span class="legend-dot u"></span></div>
       <div class="layer-strip">
         <button class="layer-btn active" data-type="ROADMAP" type="button">지도</button>
         <button class="layer-btn" data-type="HYBRID" type="button">스카이뷰</button>
@@ -743,17 +746,19 @@
   }
 
   function buildPinNode(cw, st) {
+    const isSet = !!st.anchor;
+    const visualState = isSet ? st.phase : "unset";
+    const wantPill = isSet;
     const wrap = document.createElement("div");
     wrap.className = "cw-hit" + (cw.id === selectedId ? " selected" : "");
-    const wantPill = !!st.anchor || FEATURED_IDS.has(cw.id) || !!cw.custom;
     if (wantPill) {
       const pill = document.createElement("div");
-      pill.className = "cw-marker-pill " + st.phase + (!st.anchor ? " sample" : "") + (st.remaining <= 5 ? " soon" : "");
+      pill.className = "cw-marker-pill " + st.phase + (st.remaining <= 5 ? " soon" : "");
       pill.innerHTML = "<span class='lamp'></span><span>" + fmtMMSS(st.remaining) + "</span>";
       wrap.appendChild(pill);
     } else {
       const dot = document.createElement("div");
-      dot.className = "cw-dot-sig " + st.phase + (cw.isIntersection === false ? " mid" : "");
+      dot.className = "cw-dot-sig " + visualState + (cw.isIntersection === false ? " mid" : "");
       wrap.appendChild(dot);
     }
     wrap.addEventListener("click", (ev) => {
@@ -761,7 +766,7 @@
       if (moveModeId) return;
       openPreview(cw.id);
     });
-    return { wrap, wantPill };
+    return { wrap, wantPill, visualState };
   }
 
   function rebuildOverlays() {
@@ -778,16 +783,18 @@
 
       const isSel = cw.id === selectedId;
       const st = computeState(cw, now);
+      const isSet = !!st.anchor;
+      const visualState = isSet ? st.phase : "unset";
       const path = zebraPath(cw);
-      const phaseColor = st.phase === "green" ? "#16b857" : "#e03b31";
-      const dashColor = st.phase === "green" ? "#eafff1" : "#ffeceb";
+      const phaseColor = visualState === "green" ? "#16b857" : (visualState === "red" ? "#e03b31" : "#64748b");
+      const dashColor = visualState === "green" ? "#eafff1" : (visualState === "red" ? "#ffeceb" : "#f1f5f9");
       const zebraBg = new kakao.maps.Polyline({
-        path, strokeWeight: isSel ? 12 : 9, strokeColor: isSel ? "#fee500" : phaseColor,
-        strokeOpacity: 0.94, strokeStyle: "solid", zIndex: isSel ? 4 : 2
+        path, strokeWeight: isSel ? 12 : (isSet ? 9 : 7), strokeColor: isSel ? "#fee500" : phaseColor,
+        strokeOpacity: isSet ? 0.94 : 0.78, strokeStyle: "solid", zIndex: isSel ? 4 : (isSet ? 3 : 2)
       });
       const zebraDash = new kakao.maps.Polyline({
-        path, strokeWeight: isSel ? 6 : 5, strokeColor: dashColor,
-        strokeOpacity: 0.98, strokeStyle: "shortdash", zIndex: isSel ? 5 : 3
+        path, strokeWeight: isSel ? 6 : (isSet ? 5 : 4), strokeColor: dashColor,
+        strokeOpacity: isSet ? 0.98 : 0.9, strokeStyle: "shortdash", zIndex: isSel ? 5 : 3
       });
       zebraBg.setMap(map);
       zebraDash.setMap(map);
@@ -801,16 +808,18 @@
         zIndex: wantPill ? 10 : 5
       });
       pin.setMap(map);
-      overlays[cw.id] = { pin, el: wrap, zebraBg, zebraDash, isPill: wantPill, phase: st.phase };
+      overlays[cw.id] = { pin, el: wrap, zebraBg, zebraDash, isPill: wantPill, visualState };
     });
   }
 
   function setZebraSelected(id, isSel) {
     const o = overlays[id];
     if (!o) return;
-    const phaseColor = o.phase === "green" ? "#16b857" : "#e03b31";
-    o.zebraBg.setOptions({ strokeWeight: isSel ? 12 : 9, strokeColor: isSel ? "#fee500" : phaseColor, zIndex: isSel ? 4 : 2 });
-    o.zebraDash.setOptions({ strokeWeight: isSel ? 6 : 5, zIndex: isSel ? 5 : 3 });
+    const vs = o.visualState || "unset";
+    const phaseColor = vs === "green" ? "#16b857" : (vs === "red" ? "#e03b31" : "#64748b");
+    const isSet = vs !== "unset";
+    o.zebraBg.setOptions({ strokeWeight: isSel ? 12 : (isSet ? 9 : 7), strokeColor: isSel ? "#fee500" : phaseColor, zIndex: isSel ? 4 : (isSet ? 3 : 2) });
+    o.zebraDash.setOptions({ strokeWeight: isSel ? 6 : (isSet ? 5 : 4), zIndex: isSel ? 5 : 3 });
     o.el.classList.toggle("selected", isSel);
   }
 
@@ -842,19 +851,22 @@
       if (st.anchor) calCount++;
       const o = overlays[cw.id];
       if (!o) return;
-      const wantPill = !!st.anchor || FEATURED_IDS.has(cw.id) || !!cw.custom;
+      const isSet = !!st.anchor;
+      const visualState = isSet ? st.phase : "unset";
+      const wantPill = isSet;
       if (wantPill !== o.isPill) {
         rebuildOverlays();
         return;
       }
-      // Smooth in-place color update on every zebra crosswalk & LED dot when phase flips
-      if (o.phase !== st.phase) {
-        o.phase = st.phase;
+      if (o.visualState !== visualState) {
+        o.visualState = visualState;
         const isSel = cw.id === selectedId;
-        o.zebraBg.setOptions({ strokeColor: isSel ? "#fee500" : (st.phase === "green" ? "#16b857" : "#e03b31") });
-        o.zebraDash.setOptions({ strokeColor: st.phase === "green" ? "#eafff1" : "#ffeceb" });
+        const phaseColor = visualState === "green" ? "#16b857" : (visualState === "red" ? "#e03b31" : "#64748b");
+        const dashColor = visualState === "green" ? "#eafff1" : (visualState === "red" ? "#ffeceb" : "#f1f5f9");
+        o.zebraBg.setOptions({ strokeColor: isSel ? "#fee500" : phaseColor, strokeWeight: isSel ? 12 : (isSet ? 9 : 7), strokeOpacity: isSet ? 0.94 : 0.78 });
+        o.zebraDash.setOptions({ strokeColor: dashColor, strokeWeight: isSel ? 6 : (isSet ? 5 : 4) });
         const dot = o.el.querySelector(".cw-dot-sig");
-        if (dot) dot.className = "cw-dot-sig " + st.phase + (cw.isIntersection === false ? " mid" : "");
+        if (dot) dot.className = "cw-dot-sig " + visualState + (cw.isIntersection === false ? " mid" : "");
       }
       if (wantPill) {
         const pill = o.el.querySelector(".cw-marker-pill");
@@ -884,16 +896,24 @@
         const isInter = cw.isIntersection !== false;
         kb.textContent = cw.signalSource === "osm" ? "OSM 신호등" : (isInter ? "교차로 확인" : "단일로 · 추정");
         kb.className = "ps-badge " + (isInter ? "inter" : "mid");
+        const isSet = !!st.anchor;
         const ph = document.getElementById("psHousing");
-        ph.className = "ps-housing " + st.phase + (st.remaining <= 5 ? " soon" : "");
-        document.getElementById("psIconRed").style.display = st.phase === "red" ? "block" : "none";
-        document.getElementById("psIconGreen").style.display = st.phase === "green" ? "block" : "none";
-        document.getElementById("psPhaseLabel").textContent = st.phase === "green" ? "지금 초록" : "지금 빨강";
-        document.getElementById("psTimeNum").textContent = fmtMMSS(st.remaining);
-        document.getElementById("psTimeNum").style.color = st.phase === "green" ? "var(--green)" : "var(--red)";
-        document.getElementById("psBarFill").style.width = Math.max(0, Math.min(100, (st.remaining / st.duration) * 100)) + "%";
-        const srcTxt = st.anchor ? (st.cfg.measured ? "실측" : "보정됨") : "예시";
-        document.getElementById("psTimeSub").textContent = srcTxt + " · " + (st.phase === "green" ? "빨강까지" : "초록까지");
+        ph.className = "ps-housing " + (isSet ? (st.phase + (st.remaining <= 5 ? " soon" : "")) : "unset");
+        document.getElementById("psIconRed").style.display = (!isSet || st.phase === "red") ? "block" : "none";
+        document.getElementById("psIconGreen").style.display = (isSet && st.phase === "green") ? "block" : "none";
+        if (isSet) {
+          document.getElementById("psPhaseLabel").textContent = st.phase === "green" ? "지금 초록" : "지금 빨강";
+          document.getElementById("psTimeNum").textContent = fmtMMSS(st.remaining);
+          document.getElementById("psTimeNum").style.color = st.phase === "green" ? "var(--green)" : "var(--red)";
+          document.getElementById("psBarFill").style.width = Math.max(0, Math.min(100, (st.remaining / st.duration) * 100)) + "%";
+          document.getElementById("psTimeSub").textContent = (st.cfg.measured ? "실측" : "보정됨") + " · " + (st.phase === "green" ? "빨강까지" : "초록까지");
+        } else {
+          document.getElementById("psPhaseLabel").textContent = "기본값 · 미설정";
+          document.getElementById("psTimeNum").textContent = "--:--";
+          document.getElementById("psTimeNum").style.color = "#94a3b8";
+          document.getElementById("psBarFill").style.width = "100%";
+          document.getElementById("psTimeSub").textContent = "기본 " + st.cfg.red + "초/" + st.cfg.green + "초 · 아래 버튼으로 시작";
+        }
       }
     }
 
