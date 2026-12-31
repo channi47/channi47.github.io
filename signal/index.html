@@ -40,8 +40,8 @@
   #mapView { position: relative; }
   #map { flex: 1; width: 100%; height: 100%; background: #0d1116; z-index: 1; }
 
-  /* Darken OSM fallback slightly when VWorld key isn't entered yet */
-  .osm-dark .leaflet-tile-pane { filter: invert(92%) hue-rotate(180deg) brightness(0.88) contrast(0.92); }
+  /* Crisp retina tile rendering — no CSS invert filter */
+  .leaflet-tile-pane { filter: none; }
 
   .map-topbar {
     position: absolute;
@@ -111,7 +111,7 @@
     display: inline-flex; align-items: center; justify-content: center;
     box-shadow: 0 8px 24px rgba(0,0,0,0.45);
   }
-  .bottom-btn.kakao { background: #fee500; border-color: #fee500; color: #191919; }
+  .bottom-btn.accent { background: #184228; border-color: rgba(43,227,109,0.45); color: #c7ffd9; }
 
   .map-toast {
     position: absolute; left: 50%; bottom: calc(70px + env(safe-area-inset-bottom));
@@ -141,10 +141,12 @@
   }
   .cw-marker-pill.green { background: #0c2416; color: #bfffd5; border: 1.5px solid #2be36d; }
   .cw-marker-pill.red { background: #2b100e; color: #ffd0cc; border: 1.5px solid #ff4d42; }
+  .cw-marker-pill.sample { opacity: 0.88; border-style: dashed; }
   .cw-marker-pill.soon { animation: blink 0.9s steps(2, start) infinite; }
-  .cw-marker-pill .lamp { width: 8px; height: 8px; border-radius: 50%; }
+  .cw-marker-pill .lamp { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
   .cw-marker-pill.green .lamp { background: #2be36d; box-shadow: 0 0 8px var(--green-glow); }
   .cw-marker-pill.red .lamp { background: #ff4d42; box-shadow: 0 0 8px var(--red-glow); }
+  .cw-marker-pill .tag { font-size: 9px; font-weight: 700; opacity: 0.82; margin-left: 1px; font-family: 'Pretendard', sans-serif; }
 
   .leaflet-control-attribution {
     background: rgba(11, 14, 18, 0.72) !important;
@@ -274,7 +276,7 @@
 
   <div class="map-bottom">
     <button id="btnOpenAdd" class="bottom-btn" type="button">+ 건널목 추가</button>
-    <a class="bottom-btn kakao" href="https://map.kakao.com/link/map/%ED%95%9C%EA%B0%80%EB%9E%8C%ED%95%9C%EC%96%91%20(%ED%95%99%EC%9D%98%EB%A1%9C%20120),37.399551,126.953433">카카오맵 열기</a>
+    <button id="btnToggleAll" class="bottom-btn accent" type="button">실시간 신호만 보기</button>
   </div>
 
   <!-- VWorld Key Modal -->
@@ -397,12 +399,8 @@
       </section>
 
       <section class="panel">
-        <h2><span id="cwPlaceTitle">카카오맵으로 열기</span><span id="cwIdTag" style="font-size:12px;color:var(--text-dim);"></span></h2>
+        <h2><span id="cwPlaceTitle">건널목 정보</span><span id="cwIdTag" style="font-size:12px;color:var(--text-dim);"></span></h2>
         <p id="cwCoords" class="hint"></p>
-        <div class="row">
-          <a id="kakaoMapLink" class="btn kakao" target="_blank" rel="noopener">카카오맵 위치</a>
-          <a id="kakaoRouteLink" class="btn" target="_blank" rel="noopener">길찾기</a>
-        </div>
       </section>
     </div>
   </div>
@@ -430,14 +428,17 @@
   let selectedId = null;
   let recState = { step: 0, tRedStart: 0, tGreenStart: 0 };
 
-  const map = L.map("map", { zoomControl: false, attributionControl: true }).setView(HOME, 17);
+  const FEATURED_IDS = new Set([
+    "2024120380", "2024122423", "2024121964", "2024121962", "2024122141", "2024122381"
+  ]);
+  let onlySignalMode = false;
+
+  const map = L.map("map", { zoomControl: false, attributionControl: true, preferCanvas: false }).setView(HOME, 17);
 
   function setBaseLayer(layerName) {
     currentLayerName = layerName;
     if (tileLayer) map.removeLayer(tileLayer);
-    const mapEl = document.getElementById("map");
     if (vworldKey) {
-      mapEl.classList.remove("osm-dark");
       const ext = layerName === "Satellite" ? "jpeg" : "png";
       tileLayer = L.tileLayer(
         "https://api.vworld.kr/req/wmts/1.0.0/" + encodeURIComponent(vworldKey) + "/" + layerName + "/{z}/{y}/{x}." + ext,
@@ -446,11 +447,20 @@
           attribution: "© 국토교통부 브이월드(VWorld) | 안양시 횡단보도 현황(2026-08-26)"
         }
       ).addTo(map);
-    } else {
-      mapEl.classList.toggle("osm-dark", layerName === "midnight");
-      tileLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    } else if (layerName === "Satellite") {
+      tileLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
         maxZoom: 19,
-        attribution: "© OpenStreetMap (⚙에서 브이월드 무료 키 등록 가능) | 안양시 횡단보도 현황"
+        attribution: "© Esri | 안양시 횡단보도 현황"
+      }).addTo(map);
+    } else if (layerName === "Base") {
+      tileLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+        subdomains: "abcd", maxZoom: 20, detectRetina: true,
+        attribution: "© CARTO · OpenStreetMap | 안양시 횡단보도 현황"
+      }).addTo(map);
+    } else {
+      tileLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+        subdomains: "abcd", maxZoom: 20, detectRetina: true,
+        attribution: "© CARTO · OpenStreetMap (⚙에서 브이월드 키 입력) | 안양시 횡단보도 현황"
       }).addTo(map);
     }
     document.querySelectorAll(".layer-btn").forEach(b => b.classList.toggle("active", b.dataset.layer === layerName));
@@ -516,26 +526,40 @@
     return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
   }
 
+  function pillHtml(st, isSample) {
+    const cls = "cw-marker-pill " + st.phase + (isSample ? " sample" : "") + (st.remaining <= 5 ? " soon" : "");
+    const tag = isSample ? "<span class='tag'>예시</span>" : "";
+    return "<div class='" + cls + "'><span class='lamp'></span><span>" + fmtMMSS(st.remaining) + "</span>" + tag + "</div>";
+  }
+
   function makeIcon(cw, st) {
-    if (st.anchor) {
-      const soon = st.remaining <= 5 ? " soon" : "";
-      const html = "<div class='cw-marker-pill " + st.phase + soon + "'><span class='lamp'></span><span>" + fmtMMSS(st.remaining) + "</span></div>";
-      return L.divIcon({ html, className: "", iconSize: [0, 0], iconAnchor: [0, 0] });
+    const showPill = !!st.anchor || FEATURED_IDS.has(cw.id) || !!cw.custom;
+    if (showPill) {
+      return L.divIcon({
+        html: pillHtml(st, !st.anchor),
+        className: "cw-pill-wrap",
+        iconSize: [0, 0],
+        iconAnchor: [0, 0]
+      });
     }
-    const cls = "cw-marker-dot" + (cw.name && !cw.name.includes("건널목 ") ? " named" : "");
-    return L.divIcon({ html: "<div class='" + cls + "'></div>", className: "", iconSize: [14, 14], iconAnchor: [7, 7] });
+    return L.divIcon({ html: "<div class='cw-marker-dot'></div>", className: "", iconSize: [14, 14], iconAnchor: [7, 7] });
   }
 
   function rebuildMarkers() {
-    Object.values(markers).forEach(m => map.removeLayer(m));
+    Object.values(markers).forEach(e => map.removeLayer(e.marker));
     markers = {};
     const now = Date.now();
     allCrosswalks.forEach(cw => {
       if (!cw.lat || !cw.lon) return;
       const st = computeState(cw, now);
-      const m = L.marker([cw.lat, cw.lon], { icon: makeIcon(cw, st) }).addTo(map);
+      const isPill = !!st.anchor || FEATURED_IDS.has(cw.id) || !!cw.custom;
+      if (onlySignalMode && !isPill) return;
+      const m = L.marker([cw.lat, cw.lon], {
+        icon: makeIcon(cw, st),
+        zIndexOffset: isPill ? 500 : 0
+      }).addTo(map);
       m.on("click", () => openDetail(cw.id));
-      markers[cw.id] = m;
+      markers[cw.id] = { marker: m, isPill };
     });
   }
 
@@ -545,10 +569,27 @@
     allCrosswalks.forEach(cw => {
       const st = computeState(cw, now);
       if (st.anchor) calCount++;
-      if (markers[cw.id]) markers[cw.id].setIcon(makeIcon(cw, st));
+      const entry = markers[cw.id];
+      if (!entry) return;
+      const wantPill = !!st.anchor || FEATURED_IDS.has(cw.id) || !!cw.custom;
+      if (wantPill !== entry.isPill) {
+        entry.isPill = wantPill;
+        entry.marker.setIcon(makeIcon(cw, st));
+        entry.marker.setZIndexOffset(wantPill ? 500 : 0);
+      } else if (wantPill) {
+        const el = entry.marker.getElement();
+        const pill = el ? el.querySelector(".cw-marker-pill") : null;
+        if (pill) {
+          const nextCls = "cw-marker-pill " + st.phase + (!st.anchor ? " sample" : "") + (st.remaining <= 5 ? " soon" : "");
+          if (pill.className !== nextCls) pill.className = nextCls;
+          const timeSpan = pill.children[1];
+          const tStr = fmtMMSS(st.remaining);
+          if (timeSpan && timeSpan.textContent !== tStr) timeSpan.textContent = tStr;
+        }
+      }
     });
     const badge = document.getElementById("countBadge");
-    badge.textContent = "보정 " + calCount + "/" + allCrosswalks.length;
+    badge.textContent = "실측/보정 " + calCount + "/" + allCrosswalks.length;
     badge.classList.toggle("ok", calCount > 0);
 
     if (selectedId && document.getElementById("detailView").classList.contains("active")) {
@@ -586,8 +627,6 @@
     document.getElementById("cwPlaceTitle").textContent = cw.name;
     document.getElementById("cwIdTag").textContent = "ID " + cw.id;
     document.getElementById("cwCoords").textContent = (cw.dong || "안양시") + " · " + cw.lat.toFixed(6) + ", " + cw.lon.toFixed(6);
-    document.getElementById("kakaoMapLink").href = "https://map.kakao.com/link/map/" + encodeURIComponent(cw.name) + "," + cw.lat + "," + cw.lon;
-    document.getElementById("kakaoRouteLink").href = "https://map.kakao.com/link/to/" + encodeURIComponent(cw.name) + "," + cw.lat + "," + cw.lon;
     document.getElementById("mapView").classList.remove("active");
     document.getElementById("detailView").classList.add("active");
     updateUI();
@@ -602,6 +641,12 @@
   });
   document.querySelectorAll(".layer-btn").forEach(b => b.addEventListener("click", () => setBaseLayer(b.dataset.layer)));
   document.getElementById("btnHome").addEventListener("click", () => map.setView(HOME, 17));
+  document.getElementById("btnToggleAll").addEventListener("click", () => {
+    onlySignalMode = !onlySignalMode;
+    document.getElementById("btnToggleAll").textContent = onlySignalMode ? "전체 75곳 보기" : "실시간 신호만 보기";
+    rebuildMarkers();
+    showToast(onlySignalMode ? "신호 표시 건널목만 보여드려요" : "전체 횡단보도를 모두 표시했어요");
+  });
   document.getElementById("btnGps").addEventListener("click", () => {
     if (!navigator.geolocation) return showToast("이 기기에서 GPS를 지원하지 않아요");
     showToast("내 위치 확인 중...");
