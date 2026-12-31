@@ -380,8 +380,8 @@
   <div id="mapToast" class="map-toast"></div>
 
   <div id="mapBottom" class="map-bottom">
-    <button id="btnOpenAdd" class="bottom-btn" type="button">+ 건널목 추가</button>
-    <button id="btnToggleFilter" class="bottom-btn accent" type="button">신호등만 보기</button>
+    <button id="btnOpenAdd" class="bottom-btn accent" type="button">+ 신호등 추가</button>
+    <button id="btnResetHidden" class="bottom-btn" type="button" style="display:none;">숨김 복원</button>
   </div>
 
   <!-- Tap Preview Bottom Sheet -->
@@ -414,8 +414,9 @@
     </div>
 
     <div class="ps-actions">
-      <button id="psClose" class="btn small" type="button" style="flex:0 0 auto;padding:0 14px;">닫기</button>
-      <button id="psOpenDetail" class="btn primary" type="button">자세히 보기 (큰 화면)</button>
+      <button id="psMove" class="btn small" type="button" style="flex:0 0 auto;padding:0 11px;">위치 수정</button>
+      <button id="psHide" class="btn small" type="button" style="flex:0 0 auto;padding:0 11px;color:#ffb4ae;">제외</button>
+      <button id="psOpenDetail" class="btn primary" type="button">자세히 보기</button>
     </div>
   </div>
 
@@ -557,6 +558,8 @@
   const cfgKey = id => "pc_sig_cfg_" + id;
   const anchorKey = id => "pc_sig_anchor_" + id;
   const sigFlagKey = id => "pc_sig_has_" + id;
+  const posKey = id => "pc_sig_pos_" + id;
+  const LS_HIDDEN = "pc_sig_hidden_ids";
 
   const FEATURED_IDS = new Set([
     "2024120380", "2024122423", "2024121964", "2024121962", "2024122141", "2024122381"
@@ -564,10 +567,10 @@
 
   let vworldKey = localStorage.getItem(LS_VWORLD) || "";
   let currentLayerName = "Base";
-  let onlySignalMode = false;
+  let moveModeId = null;
   let tileLayer = null;
   let allCrosswalks = [];
-  let markers = {}; // id -> { pin, zebra, isPill }
+  let markers = {}; // id -> { pin, zebraBg, zebraDash, isPill }
   let userMarker = null;
   let selectedId = null;
   let recState = { step: 0, tRedStart: 0, tGreenStart: 0 };
@@ -672,73 +675,101 @@
     return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
   }
 
-  function zebraPxLen(cw) {
-    const z = map.getZoom();
-    const lenM = cw.lengthNum || 12;
-    const scale = z >= 19 ? 2.4 : z === 18 ? 1.7 : z === 17 ? 1.15 : 0.7;
-    return Math.max(14, Math.min(48, Math.round(lenM * scale)));
+  function loadHidden() {
+    try { return new Set(JSON.parse(localStorage.getItem(LS_HIDDEN) || "[]")); } catch { return new Set(); }
   }
-
-  function makeZebraIcon(cw) {
-    const px = zebraPxLen(cw);
-    const ang = cw.angle || 0;
-    const sel = cw.id === selectedId ? " selected" : "";
-    const html = "<div class='zebra-bar" + sel + "' style='width:" + px + "px;transform:rotate(" + ang + "deg);'></div>";
-    return L.divIcon({ html, className: "", iconSize: [px, 8], iconAnchor: [px / 2, 4] });
+  function saveHidden(set) {
+    localStorage.setItem(LS_HIDDEN, JSON.stringify(Array.from(set)));
+  }
+  function getCwLatLng(cw) {
+    try {
+      const p = JSON.parse(localStorage.getItem(posKey(cw.id)) || "null");
+      if (p && typeof p.lat === "number" && typeof p.lon === "number") return [p.lat, p.lon];
+    } catch {}
+    return [cw.lat, cw.lon];
+  }
+  function setCwLatLng(id, lat, lon) {
+    localStorage.setItem(posKey(id), JSON.stringify({ lat: Number(lat.toFixed(6)), lon: Number(lon.toFixed(6)) }));
+  }
+  function zebraEndpoints(cw) {
+    const [lat, lon] = getCwLatLng(cw);
+    const halfM = Math.max(5, Math.min(20, (cw.lengthNum || 14) / 2));
+    // angle is CSS screen angle (0=East, 90=South)
+    const rad = ((cw.angle || 0) * Math.PI) / 180;
+    const dx = Math.cos(rad) * halfM;
+    const dy = Math.sin(rad) * halfM; // south positive
+    const dLat = -dy / 111000;
+    const dLon = dx / 88800;
+    return [[lat - dLat, lon - dLon], [lat + dLat, lon + dLon]];
   }
 
   function makePinIcon(cw, st) {
-    const sig = hasSignal(cw);
     const sel = cw.id === selectedId ? " selected" : "";
-    if (sig && (st.anchor || FEATURED_IDS.has(cw.id) || cw.custom)) {
+    if (st.anchor || FEATURED_IDS.has(cw.id) || cw.custom) {
       const cls = "cw-marker-pill " + st.phase + (!st.anchor ? " sample" : "") + (st.remaining <= 5 ? " soon" : "");
       const tag = !st.anchor ? "<span class='tag'>예시</span>" : "";
       const html = "<div class='cw-hit" + sel + "'><div class='" + cls + "'><span class='lamp'></span><span>" + fmtMMSS(st.remaining) + "</span>" + tag + "</div></div>";
       return { isPill: true, icon: L.divIcon({ html, className: "", iconSize: [0, 0], iconAnchor: [0, 0] }) };
     }
-    const dotCls = sig ? "cw-dot-sig" : "cw-dot-nosig";
-    const html = "<div class='cw-hit" + sel + "'><div class='" + dotCls + "'></div></div>";
-    return { isPill: false, icon: L.divIcon({ html, className: "", iconSize: [22, 22], iconAnchor: [11, 11] }) };
+    const html = "<div class='cw-hit" + sel + "'><div class='cw-dot-sig'></div></div>";
+    return { isPill: false, icon: L.divIcon({ html, className: "", iconSize: [20, 20], iconAnchor: [10, 10] }) };
+  }
+
+  function updateZebraStyle(entry, isSel) {
+    if (!entry) return;
+    entry.zebraBg.setStyle({ color: isSel ? "#f5b942" : "#1a2028", weight: isSel ? 9 : 7 });
+    entry.zebraDash.setStyle({ color: "#ffffff", weight: isSel ? 5 : 4 });
   }
 
   function rebuildMarkers() {
     Object.values(markers).forEach(e => {
       map.removeLayer(e.pin);
-      map.removeLayer(e.zebra);
+      map.removeLayer(e.zebraBg);
+      map.removeLayer(e.zebraDash);
     });
     markers = {};
+    const hidden = loadHidden();
+    document.getElementById("btnResetHidden").style.display = hidden.size > 0 ? "inline-flex" : "none";
     const now = Date.now();
     allCrosswalks.forEach(cw => {
       if (!cw.lat || !cw.lon) return;
-      const sig = hasSignal(cw);
-      if (onlySignalMode && !sig) return;
-      const zebra = L.marker([cw.lat, cw.lon], {
-        icon: makeZebraIcon(cw), interactive: false, zIndexOffset: 50
-      }).addTo(map);
+      if (hidden.has(cw.id)) return;
+      // Show ONLY signalized crosswalks (remove unsignalized crosswalks completely)
+      if (!hasSignal(cw)) return;
+      const pts = zebraEndpoints(cw);
+      const isSel = cw.id === selectedId;
+      const zebraBg = L.polyline(pts, { color: isSel ? "#f5b942" : "#1a2028", weight: isSel ? 9 : 7, opacity: 0.9, lineCap: "butt", interactive: false }).addTo(map);
+      const zebraDash = L.polyline(pts, { color: "#ffffff", weight: isSel ? 5 : 4, opacity: 0.96, dashArray: "5, 5", lineCap: "butt", interactive: false }).addTo(map);
+
       const st = computeState(cw, now);
       const built = makePinIcon(cw, st);
-      const pin = L.marker([cw.lat, cw.lon], {
+      const ll = getCwLatLng(cw);
+      const pin = L.marker(ll, {
         icon: built.icon,
-        zIndexOffset: built.isPill ? 500 : (sig ? 220 : 120)
+        zIndexOffset: built.isPill ? 500 : 250
       }).addTo(map);
       pin.on("click", (ev) => {
         L.DomEvent.stopPropagation(ev);
+        if (moveModeId) return;
         openPreview(cw.id);
       });
-      markers[cw.id] = { pin, zebra, isPill: built.isPill, sig };
+      markers[cw.id] = { pin, zebraBg, zebraDash, isPill: built.isPill };
     });
   }
 
-  // Resize zebra strips on zoom
-  map.on("zoomend", () => {
-    allCrosswalks.forEach(cw => {
-      const e = markers[cw.id];
-      if (e) e.zebra.setIcon(makeZebraIcon(cw));
-    });
+  // Tap empty map -> either reposition pin in moveMode, or close preview sheet
+  map.on("click", (ev) => {
+    if (moveModeId) {
+      setCwLatLng(moveModeId, ev.latlng.lat, ev.latlng.lng);
+      const id = moveModeId;
+      moveModeId = null;
+      rebuildMarkers();
+      openPreview(id);
+      showToast("위치를 저장했어요!");
+      return;
+    }
+    closePreview();
   });
-
-  // Tap empty map -> close preview sheet
-  map.on("click", () => closePreview());
 
   function openPreview(id) {
     const prev = selectedId;
@@ -746,14 +777,14 @@
     if (prev && markers[prev]) {
       const pCw = allCrosswalks.find(c => c.id === prev);
       if (pCw) {
-        markers[prev].zebra.setIcon(makeZebraIcon(pCw));
+        updateZebraStyle(markers[prev], false);
         markers[prev].pin.setIcon(makePinIcon(pCw, computeState(pCw, Date.now())).icon);
       }
     }
     const cw = allCrosswalks.find(c => c.id === id);
     if (!cw) return;
     if (markers[id]) {
-      markers[id].zebra.setIcon(makeZebraIcon(cw));
+      updateZebraStyle(markers[id], true);
       markers[id].pin.setIcon(makePinIcon(cw, computeState(cw, Date.now())).icon);
     }
     document.getElementById("previewSheet").classList.add("open");
@@ -763,6 +794,7 @@
   }
 
   function closePreview() {
+    moveModeId = null;
     const prev = selectedId;
     selectedId = null;
     document.getElementById("previewSheet").classList.remove("open");
@@ -771,7 +803,7 @@
     if (prev && markers[prev]) {
       const pCw = allCrosswalks.find(c => c.id === prev);
       if (pCw) {
-        markers[prev].zebra.setIcon(makeZebraIcon(pCw));
+        updateZebraStyle(markers[prev], false);
         markers[prev].pin.setIcon(makePinIcon(pCw, computeState(pCw, Date.now())).icon);
       }
     }
@@ -894,10 +926,30 @@
   document.getElementById("detailToggleSig").addEventListener("click", toggleSelectedSig);
 
   // Preview buttons
-  document.getElementById("psClose").addEventListener("click", closePreview);
+  document.getElementById("psMove").addEventListener("click", () => {
+    if (!selectedId) return;
+    moveModeId = selectedId;
+    document.getElementById("previewSheet").classList.remove("open");
+    document.getElementById("mapControls").classList.remove("lifted");
+    showToast("지도의 정확한 횡단보도 위치를 탭하세요!");
+  });
+  document.getElementById("psHide").addEventListener("click", () => {
+    if (!selectedId) return;
+    const h = loadHidden();
+    h.add(selectedId);
+    saveHidden(h);
+    closePreview();
+    rebuildMarkers();
+    showToast("지도에서 제외했어요");
+  });
   document.getElementById("psOpenDetail").addEventListener("click", () => { if (selectedId) openDetail(selectedId); });
   document.getElementById("psSyncGreen").addEventListener("click", () => { if (selectedId) { saveAnchor(selectedId, "green"); showToast("초록 기준으로 보정했어요!"); updateUI(); } });
   document.getElementById("psSyncRed").addEventListener("click", () => { if (selectedId) { saveAnchor(selectedId, "red"); showToast("빨강 기준으로 보정했어요!"); updateUI(); } });
+  document.getElementById("btnResetHidden").addEventListener("click", () => {
+    localStorage.removeItem(LS_HIDDEN);
+    rebuildMarkers();
+    showToast("제외한 신호등을 모두 복원했어요");
+  });
 
   // Nav & Controls
   document.getElementById("btnBack").addEventListener("click", () => {
@@ -908,12 +960,6 @@
   });
   document.querySelectorAll(".layer-btn").forEach(b => b.addEventListener("click", () => setBaseLayer(b.dataset.layer)));
   document.getElementById("btnHome").addEventListener("click", () => map.setView(HOME, 17));
-  document.getElementById("btnToggleFilter").addEventListener("click", () => {
-    onlySignalMode = !onlySignalMode;
-    document.getElementById("btnToggleFilter").textContent = onlySignalMode ? "전체 75곳 보기" : "신호등만 보기";
-    rebuildMarkers();
-    showToast(onlySignalMode ? "신호등 있는 곳만 보여드려요" : "무신호 횡단보도까지 모두 표시해요");
-  });
   document.getElementById("btnGps").addEventListener("click", () => {
     if (!navigator.geolocation) return showToast("이 기기에서 GPS를 지원하지 않아요");
     showToast("내 위치 확인 중...");
