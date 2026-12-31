@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>평촌 신호등 · 학의로</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
+<script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=deb8841ffde644356d5eec94764ab0ea&autoload=false"></script>
 <style>
   :root {
     --bg: #0b0e12;
@@ -36,8 +36,7 @@
   .view.active { display: flex; flex-direction: column; }
 
   #mapView { position: relative; }
-  #map { flex: 1; width: 100%; height: 100%; background: #e8ecf0; z-index: 1; }
-  .osm-dim .leaflet-tile-pane { filter: brightness(0.72) contrast(1.08) saturate(0.82); }
+  #map { flex: 1; width: 100%; height: 100%; background: #eef1f4; }
 
   /* Top Bar */
   .map-topbar {
@@ -45,7 +44,7 @@
     top: max(12px, env(safe-area-inset-top));
     left: 12px; right: 12px;
     display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
-    z-index: 500; pointer-events: none;
+    z-index: 30; pointer-events: none;
   }
   .title-pill, .status-badge {
     pointer-events: auto;
@@ -53,7 +52,7 @@
     backdrop-filter: blur(10px);
     border: 1px solid var(--casing-edge);
     border-radius: 16px;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.38);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.34);
   }
   .title-pill { padding: 8px 13px; }
   .title-pill h1 { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -0.02em; }
@@ -64,28 +63,27 @@
     color: var(--amber); border-radius: 999px; white-space: nowrap;
   }
   .status-badge.ok { color: var(--green); border-color: rgba(43,227,109,0.42); }
-  .status-badge.gray { color: #b8c2ce; border-color: #3a4350; }
-
   .layer-strip {
     display: flex; gap: 3px; pointer-events: auto;
     background: rgba(15, 19, 24, 0.92); border: 1px solid var(--casing-edge);
     padding: 3px; border-radius: 999px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.28);
   }
   .layer-btn {
     border: 0; background: transparent; color: var(--text-dim);
     font-family: inherit; font-size: 11px; font-weight: 700;
-    padding: 5px 9px; border-radius: 999px; cursor: pointer;
+    padding: 5px 10px; border-radius: 999px; cursor: pointer;
   }
-  .layer-btn.active { background: #26303c; color: #fff; }
+  .layer-btn.active { background: #fee500; color: #191919; }
 
-  /* Right Controls */
+  /* Right FABs */
   .map-controls {
     position: absolute; right: 12px;
-    bottom: calc(84px + env(safe-area-inset-bottom));
-    display: flex; flex-direction: column; gap: 8px; z-index: 500;
+    bottom: calc(82px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; gap: 8px; z-index: 30;
     transition: bottom 0.22s ease;
   }
-  .map-controls.lifted { bottom: calc(272px + env(safe-area-inset-bottom)); }
+  .map-controls.lifted { bottom: calc(258px + env(safe-area-inset-bottom)); }
   .fab {
     width: 44px; height: 44px; border-radius: 14px;
     border: 1px solid var(--casing-edge);
@@ -93,7 +91,7 @@
     backdrop-filter: blur(8px);
     color: var(--text); font-size: 18px; font-weight: 700;
     cursor: pointer; display: flex; align-items: center; justify-content: center;
-    box-shadow: 0 6px 18px rgba(0,0,0,0.36);
+    box-shadow: 0 6px 18px rgba(0,0,0,0.34);
   }
   .fab:active { transform: scale(0.93); }
   .fab.gps { background: rgba(19, 36, 56, 0.94); border-color: rgba(78,154,241,0.5); color: #9ecbff; }
@@ -102,7 +100,7 @@
   .map-bottom {
     position: absolute; left: 12px; right: 12px;
     bottom: calc(14px + env(safe-area-inset-bottom));
-    display: flex; gap: 8px; z-index: 500;
+    display: flex; gap: 8px; z-index: 30;
   }
   .bottom-btn {
     flex: 1; min-height: 46px; padding: 0 12px;
@@ -110,7 +108,7 @@
     background: rgba(18, 22, 28, 0.94); backdrop-filter: blur(8px);
     color: var(--text); font-family: inherit; font-size: 13px; font-weight: 700;
     cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.38);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.36);
   }
   .bottom-btn.accent { background: #184228; border-color: rgba(43,227,109,0.45); color: #c7ffd9; }
 
@@ -119,56 +117,26 @@
     transform: translateX(-50%);
     background: rgba(15, 19, 24, 0.95); border: 1px solid var(--casing-edge);
     color: #fff; font-size: 12px; font-weight: 600;
-    padding: 7px 14px; border-radius: 999px; z-index: 650;
+    padding: 7px 14px; border-radius: 999px; z-index: 50;
     opacity: 0; pointer-events: none; white-space: nowrap; transition: opacity 0.2s;
   }
   .map-toast.show { opacity: 1; }
 
-  /* Zebra Crosswalk Strip Marker on Map */
-  .zebra-bar {
-    position: relative;
-    height: 8px;
-    border-radius: 2px;
-    border: 1.5px solid rgba(17, 22, 28, 0.72);
-    background: repeating-linear-gradient(
-      90deg,
-      rgba(255,255,255,0.96) 0px,
-      rgba(255,255,255,0.96) 4px,
-      rgba(42,48,56,0.88) 4px,
-      rgba(42,48,56,0.88) 7px
-    );
-    box-shadow: 0 1px 5px rgba(0,0,0,0.45);
-    transform-origin: center center;
-    pointer-events: none;
-  }
-  .zebra-bar.selected {
-    border-color: #f5b942;
-    box-shadow: 0 0 0 2px rgba(245,185,66,0.55), 0 2px 8px rgba(0,0,0,0.6);
-  }
-
-  /* Crosswalk Pins */
+  /* Kakao CustomOverlay Pins */
   .cw-hit {
-    display: flex; align-items: center; justify-content: center;
-    transform: translate(-50%, -50%);
     cursor: pointer;
-  }
-  .cw-dot-nosig {
-    width: 14px; height: 14px; border-radius: 50%;
-    background: rgba(245, 248, 252, 0.94);
-    border: 2.5px solid #495462;
-    box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+    display: flex; align-items: center; justify-content: center;
+    user-select: none;
   }
   .cw-dot-sig {
-    width: 16px; height: 16px; border-radius: 50%;
-    background: #1b222a; border: 2px solid #f5b942;
+    width: 17px; height: 17px; border-radius: 50%;
+    background: #1b222a; border: 2.5px solid #fee500;
     box-shadow: 0 2px 8px rgba(0,0,0,0.5);
   }
-  .cw-hit.selected .cw-dot-nosig,
   .cw-hit.selected .cw-dot-sig,
   .cw-hit.selected .cw-marker-pill {
-    box-shadow: 0 0 0 3px #f5b942, 0 5px 14px rgba(0,0,0,0.65);
+    box-shadow: 0 0 0 3px #fee500, 0 5px 14px rgba(0,0,0,0.65);
   }
-
   .cw-marker-pill {
     display: inline-flex; align-items: center; gap: 4px;
     padding: 3px 8px; border-radius: 999px;
@@ -178,12 +146,22 @@
   }
   .cw-marker-pill.green { background: #0c2416; color: #bfffd5; border: 1.5px solid #2be36d; }
   .cw-marker-pill.red { background: #2b100e; color: #ffd0cc; border: 1.5px solid #ff4d42; }
-  .cw-marker-pill.sample { opacity: 0.92; border-style: dashed; }
+  .cw-marker-pill.sample { opacity: 0.94; border-style: dashed; }
   .cw-marker-pill.soon { animation: blink 0.9s steps(2, start) infinite; }
   .cw-marker-pill .lamp { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
   .cw-marker-pill.green .lamp { background: #2be36d; box-shadow: 0 0 7px var(--green-glow); }
   .cw-marker-pill.red .lamp { background: #ff4d42; box-shadow: 0 0 7px var(--red-glow); }
   .cw-marker-pill .tag { font-size: 9px; font-weight: 700; opacity: 0.85; font-family: 'Pretendard', sans-serif; }
+  .home-dot {
+    width: 12px; height: 12px; border-radius: 50%;
+    background: #f5b942; border: 2px solid #111;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+  }
+  .gps-dot {
+    width: 16px; height: 16px; border-radius: 50%;
+    background: #2f80ed; border: 3px solid #fff;
+    box-shadow: 0 0 0 5px rgba(47,128,237,0.3);
+  }
 
   /* Preview Bottom Sheet */
   .preview-sheet {
@@ -195,76 +173,43 @@
     border: 1px solid var(--casing-edge);
     border-radius: 22px;
     padding: 12px 15px 15px;
-    z-index: 600;
+    z-index: 40;
     box-shadow: 0 -8px 32px rgba(0,0,0,0.55);
     transform: translateY(130%);
     opacity: 0;
     pointer-events: none;
     transition: transform 0.22s ease, opacity 0.2s ease;
   }
-  .preview-sheet.open {
-    transform: translateY(0);
-    opacity: 1;
-    pointer-events: auto;
-  }
-  .sheet-grab {
-    width: 36px; height: 4px; border-radius: 99px;
-    background: #3a4350; margin: 0 auto 10px;
-  }
-  .ps-head {
-    display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
-  }
+  .preview-sheet.open { transform: translateY(0); opacity: 1; pointer-events: auto; }
+  .sheet-grab { width: 36px; height: 4px; border-radius: 99px; background: #3a4350; margin: 0 auto 10px; }
+  .ps-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
   .ps-title { font-size: 16px; font-weight: 800; line-height: 1.25; }
   .ps-meta { font-size: 12px; color: var(--text-dim); margin-top: 3px; }
-  .ps-toggle-sig {
-    flex-shrink: 0; min-height: 34px; padding: 0 10px;
-    border-radius: 999px; border: 1px solid #3a4554;
-    background: #222a34; color: #fff;
-    font-family: inherit; font-size: 11px; font-weight: 700; cursor: pointer;
-    white-space: nowrap;
-  }
-  .ps-toggle-sig.on { background: #163b25; border-color: rgba(43,227,109,0.5); color: #bffed5; }
-
   .ps-signal-row {
-    margin-top: 12px;
-    background: #0b0e12;
-    border: 1px solid #262e38;
-    border-radius: 14px;
-    padding: 10px 12px;
+    margin-top: 11px; background: #0b0e12; border: 1px solid #262e38;
+    border-radius: 14px; padding: 10px 12px;
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
   }
-  .ps-timer {
-    display: flex; align-items: center; gap: 9px;
-  }
+  .ps-timer { display: flex; align-items: center; gap: 9px; }
   .ps-lamp { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }
   .ps-lamp.green { background: var(--green); box-shadow: 0 0 10px var(--green-glow); }
   .ps-lamp.red { background: var(--red); box-shadow: 0 0 10px var(--red-glow); }
-  .ps-time-num {
-    font-family: 'SF Mono', Menlo, Consolas, monospace;
-    font-size: 24px; font-weight: 800; line-height: 1;
-  }
+  .ps-time-num { font-family: 'SF Mono', Menlo, Consolas, monospace; font-size: 24px; font-weight: 800; line-height: 1; }
   .ps-time-sub { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
   .ps-quick-sync { display: flex; gap: 6px; }
   .ps-qbtn {
-    min-height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid;
+    min-height: 38px; padding: 0 11px; border-radius: 10px; border: 1px solid;
     font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
   }
   .ps-qbtn.green { background: #102a1a; border-color: rgba(43,227,109,0.45); color: #b7ffcf; }
   .ps-qbtn.red { background: #2c1312; border-color: rgba(255,77,66,0.45); color: #ffc5c0; }
-
   .ps-actions { display: flex; gap: 8px; margin-top: 10px; }
 
-  .leaflet-control-attribution {
-    background: rgba(11, 14, 18, 0.72) !important;
-    color: #9aa5b4 !important; font-size: 9px !important;
-  }
-  .leaflet-control-attribution a { color: #b7c4d4 !important; }
-
-  /* Generic Modal Sheet */
+  /* Generic Modal */
   .sheet-bg {
     position: absolute; inset: 0; background: rgba(0,0,0,0.58);
     display: none; align-items: flex-end; justify-content: center;
-    padding: 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 800;
+    padding: 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 60;
   }
   .sheet-bg.open { display: flex; }
   .sheet {
@@ -274,7 +219,6 @@
     display: flex; flex-direction: column; gap: 11px;
   }
   .sheet h3 { margin: 0; font-size: 16px; }
-  .sheet p { margin: 0; font-size: 12px; color: var(--text-dim); line-height: 1.5; }
   .sheet input {
     width: 100%; height: 44px; border-radius: 12px;
     border: 1px solid #2d3642; background: #0d1014; color: #fff;
@@ -289,7 +233,7 @@
   }
   .btn.primary { background: #184228; border-color: rgba(43,227,109,0.48); color: #c7ffd9; }
   .btn.warn { background: #3b2c13; border-color: rgba(245,185,66,0.48); color: #ffe3a3; }
-  .btn.small { flex: 0 0 auto; min-width: 44px; padding: 0 10px; }
+  .btn.small { flex: 0 0 auto; min-width: 44px; padding: 0 11px; }
 
   /* Full-Screen Detail View */
   #detailView {
@@ -357,14 +301,13 @@
   <div class="map-topbar">
     <div class="title-pill">
       <h1>평촌 신호등 · 학의로</h1>
-      <p id="mapSubtitle">횡단보도 방향·신호 구분 · 탭하면 요약</p>
+      <p>카카오맵 · 신호등 있는 횡단보도만 표시</p>
     </div>
     <div class="right-pills">
       <div id="countBadge" class="status-badge">보정 0</div>
       <div class="layer-strip">
-        <button class="layer-btn active" data-layer="Base" type="button">일반</button>
-        <button class="layer-btn" data-layer="Satellite" type="button">위성</button>
-        <button class="layer-btn" data-layer="midnight" type="button">야간</button>
+        <button class="layer-btn active" data-type="ROADMAP" type="button">지도</button>
+        <button class="layer-btn" data-type="HYBRID" type="button">스카이뷰</button>
       </div>
     </div>
   </div>
@@ -372,7 +315,6 @@
   <div id="map"></div>
 
   <div id="mapControls" class="map-controls">
-    <button id="btnKey" class="fab" type="button" title="브이월드 키 설정">⚙</button>
     <button id="btnHome" class="fab" type="button" title="한가람한양 중심">⌂</button>
     <button id="btnGps" class="fab gps" type="button" title="내 위치">◎</button>
   </div>
@@ -384,23 +326,21 @@
     <button id="btnResetHidden" class="bottom-btn" type="button" style="display:none;">숨김 복원</button>
   </div>
 
-  <!-- Tap Preview Bottom Sheet -->
-  <div id="previewSheet" class="preview-sheet" role="dialog" aria-label="선택한 횡단보도 요약">
+  <!-- Preview Bottom Sheet -->
+  <div id="previewSheet" class="preview-sheet" role="dialog" aria-label="선택한 신호등 요약">
     <div class="sheet-grab"></div>
     <div class="ps-head">
       <div>
         <div id="psTitle" class="ps-title">학의로 · 관악대로 진입</div>
-        <div id="psMeta" class="ps-meta">부림동 · 길이 16.7m · 91m</div>
+        <div id="psMeta" class="ps-meta">부림동 · 길이 16.7m</div>
       </div>
-      <button id="psToggleSig" class="ps-toggle-sig on" type="button">🚦 신호등 있음</button>
     </div>
-
-    <div id="psSignalBox" class="ps-signal-row">
+    <div class="ps-signal-row">
       <div class="ps-timer">
         <span id="psLamp" class="ps-lamp red"></span>
         <div>
           <div id="psTimeNum" class="ps-time-num">0:00</div>
-          <div id="psTimeSub" class="ps-time-sub">예시 주기 · 초록까지</div>
+          <div id="psTimeSub" class="ps-time-sub">예시 · 초록까지</div>
         </div>
       </div>
       <div class="ps-quick-sync">
@@ -408,11 +348,6 @@
         <button id="psSyncRed" class="ps-qbtn red" type="button">빨강</button>
       </div>
     </div>
-
-    <div id="psNoSigBox" class="ps-signal-row" style="display:none;">
-      <div style="font-size:13px;color:var(--text-dim);">신호등이 없는 일반 횡단보도로 표시됨 · 실제 신호등이 있으면 위 버튼을 눌러 켜 주세요.</div>
-    </div>
-
     <div class="ps-actions">
       <button id="psMove" class="btn small" type="button" style="flex:0 0 auto;padding:0 11px;">위치 수정</button>
       <button id="psHide" class="btn small" type="button" style="flex:0 0 auto;padding:0 11px;color:#ffb4ae;">제외</button>
@@ -420,27 +355,10 @@
     </div>
   </div>
 
-  <!-- VWorld Key Modal -->
-  <div id="keySheet" class="sheet-bg">
-    <div class="sheet">
-      <h3>국토부 브이월드(VWorld) API 키</h3>
-      <p>
-        무료 키를 입력하면 이 브라우저에 저장되고, 브이월드 야간·일반·위성 지도로 바뀌어요.
-        도메인 등록 주소는 <b>https://channi47.github.io</b> 로 넣으시면 됩니다.
-      </p>
-      <input id="vworldKeyInput" type="text" placeholder="VWorld 인증키 붙여넣기">
-      <div class="row">
-        <button id="closeKey" class="btn" type="button">닫기</button>
-        <button id="clearKey" class="btn" type="button">초기화</button>
-        <button id="saveKey" class="btn primary" type="button">적용</button>
-      </div>
-    </div>
-  </div>
-
   <!-- Add Crosswalk Modal -->
   <div id="addSheet" class="sheet-bg">
     <div class="sheet">
-      <h3>새 건널목 추가 (현재 지도 중심)</h3>
+      <h3>새 신호등 추가 (현재 지도 중심)</h3>
       <input id="newName" type="text" placeholder="이름 (예: 평촌역 2번출구 앞)">
       <div class="dur-grid">
         <input id="newRed" type="number" min="10" max="300" value="90" placeholder="빨강 초">
@@ -461,7 +379,6 @@
         <button id="btnBack" class="btn small" type="button" style="flex:0 0 auto;padding:0 14px;">← 지도로</button>
         <span id="detailBadge" class="status-badge">보정 전</span>
       </div>
-
       <section id="housing" class="housing red">
         <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:0 4px;">
           <strong id="cwTitle" style="font-size:18px;">학의로 · 관악대로 진입</strong>
@@ -537,80 +454,34 @@
           </div>
         </div>
       </section>
-
       <section class="panel">
-        <h2>
-          <span id="cwPlaceTitle">건널목 정보</span>
-          <button id="detailToggleSig" class="ps-toggle-sig on" type="button">🚦 신호등 있음</button>
-        </h2>
+        <h2 id="cwPlaceTitle">건널목 정보</h2>
         <p id="cwCoords" class="hint"></p>
       </section>
     </div>
   </div>
 </section>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 (function() {
-  const HOME = [37.399551, 126.953433];
-  const LS_VWORLD = "pc_sig_vworld_key";
+  const HOME = { lat: 37.399551, lng: 126.953433 };
   const LS_CUSTOM = "pc_sig_custom_list";
+  const LS_HIDDEN = "pc_sig_hidden_ids";
   const cfgKey = id => "pc_sig_cfg_" + id;
   const anchorKey = id => "pc_sig_anchor_" + id;
-  const sigFlagKey = id => "pc_sig_has_" + id;
   const posKey = id => "pc_sig_pos_" + id;
-  const LS_HIDDEN = "pc_sig_hidden_ids";
 
   const FEATURED_IDS = new Set([
     "2024120380", "2024122423", "2024121964", "2024121962", "2024122141", "2024122381"
   ]);
 
-  let vworldKey = localStorage.getItem(LS_VWORLD) || "";
-  let currentLayerName = "Base";
-  let moveModeId = null;
-  let tileLayer = null;
+  let map = null;
   let allCrosswalks = [];
-  let markers = {}; // id -> { pin, zebraBg, zebraDash, isPill }
-  let userMarker = null;
+  let overlays = {}; // id -> { pin, el, zebraBg, zebraDash, isPill }
+  let userOverlay = null;
   let selectedId = null;
+  let moveModeId = null;
   let recState = { step: 0, tRedStart: 0, tGreenStart: 0 };
-
-  const map = L.map("map", { zoomControl: false, attributionControl: true }).setView(HOME, 17);
-
-  function setBaseLayer(layerName) {
-    currentLayerName = layerName;
-    if (tileLayer) map.removeLayer(tileLayer);
-    const mapEl = document.getElementById("map");
-    if (vworldKey) {
-      mapEl.classList.remove("osm-dim");
-      const ext = layerName === "Satellite" ? "jpeg" : "png";
-      tileLayer = L.tileLayer(
-        "https://api.vworld.kr/req/wmts/1.0.0/" + encodeURIComponent(vworldKey) + "/" + layerName + "/{z}/{y}/{x}." + ext,
-        {
-          minZoom: 6, maxZoom: layerName === "midnight" ? 18 : 19,
-          attribution: "© 국토교통부 브이월드(VWorld) | 안양시 횡단보도 현황(2026-08-26)"
-        }
-      ).addTo(map);
-    } else if (layerName === "Satellite") {
-      mapEl.classList.remove("osm-dim");
-      tileLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
-        maxZoom: 19,
-        attribution: "© Esri | 안양시 횡단보도 현황"
-      }).addTo(map);
-    } else {
-      mapEl.classList.toggle("osm-dim", layerName === "midnight");
-      tileLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution: "© OpenStreetMap (⚙ 브이월드 키 등록 가능) | 안양시 횡단보도 현황"
-      }).addTo(map);
-    }
-    document.querySelectorAll(".layer-btn").forEach(b => b.classList.toggle("active", b.dataset.layer === layerName));
-  }
-  setBaseLayer("Base");
-
-  L.circleMarker(HOME, {
-    radius: 7, fillColor: "#f5b942", fillOpacity: 1, color: "#0b0e12", weight: 2
-  }).addTo(map).bindTooltip("한가람한양 (학의로 120)", { direction: "top" });
 
   function showToast(msg) {
     const el = document.getElementById("mapToast");
@@ -623,14 +494,21 @@
   function loadCustom() {
     try { const a = JSON.parse(localStorage.getItem(LS_CUSTOM) || "[]"); return Array.isArray(a) ? a : []; } catch { return []; }
   }
-  function hasSignal(cw) {
-    const saved = localStorage.getItem(sigFlagKey(cw.id));
-    if (saved === "1") return true;
-    if (saved === "0") return false;
-    return cw.hasSignal !== false;
+  function loadHidden() {
+    try { return new Set(JSON.parse(localStorage.getItem(LS_HIDDEN) || "[]")); } catch { return new Set(); }
   }
-  function setHasSignal(id, val) {
-    localStorage.setItem(sigFlagKey(id), val ? "1" : "0");
+  function saveHidden(set) {
+    localStorage.setItem(LS_HIDDEN, JSON.stringify(Array.from(set)));
+  }
+  function getCwLatLng(cw) {
+    try {
+      const p = JSON.parse(localStorage.getItem(posKey(cw.id)) || "null");
+      if (p && typeof p.lat === "number" && typeof p.lon === "number") return { lat: p.lat, lng: p.lon };
+    } catch {}
+    return { lat: cw.lat, lng: cw.lon };
+  }
+  function setCwLatLng(id, lat, lng) {
+    localStorage.setItem(posKey(id), JSON.stringify({ lat: Number(lat.toFixed(6)), lon: Number(lng.toFixed(6)) }));
   }
   function loadCfg(cw) {
     try {
@@ -675,118 +553,101 @@
     return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
   }
 
-  function loadHidden() {
-    try { return new Set(JSON.parse(localStorage.getItem(LS_HIDDEN) || "[]")); } catch { return new Set(); }
-  }
-  function saveHidden(set) {
-    localStorage.setItem(LS_HIDDEN, JSON.stringify(Array.from(set)));
-  }
-  function getCwLatLng(cw) {
-    try {
-      const p = JSON.parse(localStorage.getItem(posKey(cw.id)) || "null");
-      if (p && typeof p.lat === "number" && typeof p.lon === "number") return [p.lat, p.lon];
-    } catch {}
-    return [cw.lat, cw.lon];
-  }
-  function setCwLatLng(id, lat, lon) {
-    localStorage.setItem(posKey(id), JSON.stringify({ lat: Number(lat.toFixed(6)), lon: Number(lon.toFixed(6)) }));
-  }
-  function zebraEndpoints(cw) {
-    const [lat, lon] = getCwLatLng(cw);
+  function zebraPath(cw) {
+    const p = getCwLatLng(cw);
     const halfM = Math.max(5, Math.min(20, (cw.lengthNum || 14) / 2));
-    // angle is CSS screen angle (0=East, 90=South)
     const rad = ((cw.angle || 0) * Math.PI) / 180;
     const dx = Math.cos(rad) * halfM;
-    const dy = Math.sin(rad) * halfM; // south positive
+    const dy = Math.sin(rad) * halfM;
     const dLat = -dy / 111000;
-    const dLon = dx / 88800;
-    return [[lat - dLat, lon - dLon], [lat + dLat, lon + dLon]];
+    const dLng = dx / 88800;
+    return [
+      new kakao.maps.LatLng(p.lat - dLat, p.lng - dLng),
+      new kakao.maps.LatLng(p.lat + dLat, p.lng + dLng)
+    ];
   }
 
-  function makePinIcon(cw, st) {
-    const sel = cw.id === selectedId ? " selected" : "";
-    if (st.anchor || FEATURED_IDS.has(cw.id) || cw.custom) {
-      const cls = "cw-marker-pill " + st.phase + (!st.anchor ? " sample" : "") + (st.remaining <= 5 ? " soon" : "");
-      const tag = !st.anchor ? "<span class='tag'>예시</span>" : "";
-      const html = "<div class='cw-hit" + sel + "'><div class='" + cls + "'><span class='lamp'></span><span>" + fmtMMSS(st.remaining) + "</span>" + tag + "</div></div>";
-      return { isPill: true, icon: L.divIcon({ html, className: "", iconSize: [0, 0], iconAnchor: [0, 0] }) };
-    }
-    const html = "<div class='cw-hit" + sel + "'><div class='cw-dot-sig'></div></div>";
-    return { isPill: false, icon: L.divIcon({ html, className: "", iconSize: [20, 20], iconAnchor: [10, 10] }) };
-  }
-
-  function updateZebraStyle(entry, isSel) {
-    if (!entry) return;
-    entry.zebraBg.setStyle({ color: isSel ? "#f5b942" : "#1a2028", weight: isSel ? 9 : 7 });
-    entry.zebraDash.setStyle({ color: "#ffffff", weight: isSel ? 5 : 4 });
-  }
-
-  function rebuildMarkers() {
-    Object.values(markers).forEach(e => {
-      map.removeLayer(e.pin);
-      map.removeLayer(e.zebraBg);
-      map.removeLayer(e.zebraDash);
+  function clearOverlays() {
+    Object.values(overlays).forEach(o => {
+      o.pin.setMap(null);
+      o.zebraBg.setMap(null);
+      o.zebraDash.setMap(null);
     });
-    markers = {};
+    overlays = {};
+  }
+
+  function buildPinNode(cw, st) {
+    const wrap = document.createElement("div");
+    wrap.className = "cw-hit" + (cw.id === selectedId ? " selected" : "");
+    const wantPill = !!st.anchor || FEATURED_IDS.has(cw.id) || !!cw.custom;
+    if (wantPill) {
+      const pill = document.createElement("div");
+      pill.className = "cw-marker-pill " + st.phase + (!st.anchor ? " sample" : "") + (st.remaining <= 5 ? " soon" : "");
+      pill.innerHTML = "<span class='lamp'></span><span>" + fmtMMSS(st.remaining) + "</span>" + (!st.anchor ? "<span class='tag'>예시</span>" : "");
+      wrap.appendChild(pill);
+    } else {
+      const dot = document.createElement("div");
+      dot.className = "cw-dot-sig";
+      wrap.appendChild(dot);
+    }
+    wrap.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (moveModeId) return;
+      openPreview(cw.id);
+    });
+    return { wrap, wantPill };
+  }
+
+  function rebuildOverlays() {
+    if (!map) return;
+    clearOverlays();
     const hidden = loadHidden();
     document.getElementById("btnResetHidden").style.display = hidden.size > 0 ? "inline-flex" : "none";
     const now = Date.now();
     allCrosswalks.forEach(cw => {
       if (!cw.lat || !cw.lon) return;
       if (hidden.has(cw.id)) return;
-      // Show ONLY signalized crosswalks (remove unsignalized crosswalks completely)
-      if (!hasSignal(cw)) return;
-      const pts = zebraEndpoints(cw);
+      if (cw.hasSignal === false && !cw.custom) return;
+
       const isSel = cw.id === selectedId;
-      const zebraBg = L.polyline(pts, { color: isSel ? "#f5b942" : "#1a2028", weight: isSel ? 9 : 7, opacity: 0.9, lineCap: "butt", interactive: false }).addTo(map);
-      const zebraDash = L.polyline(pts, { color: "#ffffff", weight: isSel ? 5 : 4, opacity: 0.96, dashArray: "5, 5", lineCap: "butt", interactive: false }).addTo(map);
+      const path = zebraPath(cw);
+      const zebraBg = new kakao.maps.Polyline({
+        path, strokeWeight: isSel ? 9 : 7, strokeColor: isSel ? "#fee500" : "#1a2028",
+        strokeOpacity: 0.9, strokeStyle: "solid", zIndex: 2
+      });
+      const zebraDash = new kakao.maps.Polyline({
+        path, strokeWeight: isSel ? 5 : 4, strokeColor: "#ffffff",
+        strokeOpacity: 0.96, strokeStyle: "shortdash", zIndex: 3
+      });
+      zebraBg.setMap(map);
+      zebraDash.setMap(map);
 
       const st = computeState(cw, now);
-      const built = makePinIcon(cw, st);
-      const ll = getCwLatLng(cw);
-      const pin = L.marker(ll, {
-        icon: built.icon,
-        zIndexOffset: built.isPill ? 500 : 250
-      }).addTo(map);
-      pin.on("click", (ev) => {
-        L.DomEvent.stopPropagation(ev);
-        if (moveModeId) return;
-        openPreview(cw.id);
+      const { wrap, wantPill } = buildPinNode(cw, st);
+      const p = getCwLatLng(cw);
+      const pin = new kakao.maps.CustomOverlay({
+        position: new kakao.maps.LatLng(p.lat, p.lng),
+        content: wrap,
+        xAnchor: 0.5, yAnchor: 0.5,
+        zIndex: wantPill ? 10 : 5
       });
-      markers[cw.id] = { pin, zebraBg, zebraDash, isPill: built.isPill };
+      pin.setMap(map);
+      overlays[cw.id] = { pin, el: wrap, zebraBg, zebraDash, isPill: wantPill };
     });
   }
 
-  // Tap empty map -> either reposition pin in moveMode, or close preview sheet
-  map.on("click", (ev) => {
-    if (moveModeId) {
-      setCwLatLng(moveModeId, ev.latlng.lat, ev.latlng.lng);
-      const id = moveModeId;
-      moveModeId = null;
-      rebuildMarkers();
-      openPreview(id);
-      showToast("위치를 저장했어요!");
-      return;
-    }
-    closePreview();
-  });
+  function setZebraSelected(id, isSel) {
+    const o = overlays[id];
+    if (!o) return;
+    o.zebraBg.setOptions({ strokeWeight: isSel ? 9 : 7, strokeColor: isSel ? "#fee500" : "#1a2028" });
+    o.zebraDash.setOptions({ strokeWeight: isSel ? 5 : 4 });
+    o.el.classList.toggle("selected", isSel);
+  }
 
   function openPreview(id) {
-    const prev = selectedId;
+    if (selectedId) setZebraSelected(selectedId, false);
     selectedId = id;
-    if (prev && markers[prev]) {
-      const pCw = allCrosswalks.find(c => c.id === prev);
-      if (pCw) {
-        updateZebraStyle(markers[prev], false);
-        markers[prev].pin.setIcon(makePinIcon(pCw, computeState(pCw, Date.now())).icon);
-      }
-    }
-    const cw = allCrosswalks.find(c => c.id === id);
-    if (!cw) return;
-    if (markers[id]) {
-      updateZebraStyle(markers[id], true);
-      markers[id].pin.setIcon(makePinIcon(cw, computeState(cw, Date.now())).icon);
-    }
+    setZebraSelected(id, true);
     document.getElementById("previewSheet").classList.add("open");
     document.getElementById("mapControls").classList.add("lifted");
     document.getElementById("mapBottom").style.display = "none";
@@ -795,44 +656,29 @@
 
   function closePreview() {
     moveModeId = null;
-    const prev = selectedId;
+    if (selectedId) setZebraSelected(selectedId, false);
     selectedId = null;
     document.getElementById("previewSheet").classList.remove("open");
     document.getElementById("mapControls").classList.remove("lifted");
     document.getElementById("mapBottom").style.display = "flex";
-    if (prev && markers[prev]) {
-      const pCw = allCrosswalks.find(c => c.id === prev);
-      if (pCw) {
-        updateZebraStyle(markers[prev], false);
-        markers[prev].pin.setIcon(makePinIcon(pCw, computeState(pCw, Date.now())).icon);
-      }
-    }
-  }
-
-  function updateSigToggleBtn(btn, sig) {
-    btn.textContent = sig ? "🚦 신호등 있음" : "⬜ 무신호 건널목";
-    btn.classList.toggle("on", sig);
   }
 
   function updateUI() {
     const now = Date.now();
     let calCount = 0;
-    let sigCount = 0;
     allCrosswalks.forEach(cw => {
-      const sig = hasSignal(cw);
-      if (sig) sigCount++;
+      if (cw.hasSignal === false && !cw.custom) return;
       const st = computeState(cw, now);
-      if (sig && st.anchor) calCount++;
-      const entry = markers[cw.id];
-      if (!entry) return;
-      const wantPill = sig && (!!st.anchor || FEATURED_IDS.has(cw.id) || !!cw.custom);
-      if (wantPill !== entry.isPill || sig !== entry.sig) {
-        entry.isPill = wantPill;
-        entry.sig = sig;
-        entry.pin.setIcon(makePinIcon(cw, st).icon);
-      } else if (wantPill) {
-        const el = entry.pin.getElement();
-        const pill = el ? el.querySelector(".cw-marker-pill") : null;
+      if (st.anchor) calCount++;
+      const o = overlays[cw.id];
+      if (!o) return;
+      const wantPill = !!st.anchor || FEATURED_IDS.has(cw.id) || !!cw.custom;
+      if (wantPill !== o.isPill) {
+        rebuildOverlays();
+        return;
+      }
+      if (wantPill) {
+        const pill = o.el.querySelector(".cw-marker-pill");
         if (pill) {
           const nextCls = "cw-marker-pill " + st.phase + (!st.anchor ? " sample" : "") + (st.remaining <= 5 ? " soon" : "");
           if (pill.className !== nextCls) pill.className = nextCls;
@@ -843,39 +689,28 @@
       }
     });
     const badge = document.getElementById("countBadge");
-    badge.textContent = "보정 " + calCount + " · 신호 " + sigCount;
+    badge.textContent = "보정 " + calCount + " · 신호 " + Object.keys(overlays).length;
     badge.classList.toggle("ok", calCount > 0);
 
-    // Update Preview Bottom Sheet if open
     if (selectedId && document.getElementById("previewSheet").classList.contains("open")) {
       const cw = allCrosswalks.find(c => c.id === selectedId);
       if (cw) {
-        const sig = hasSignal(cw);
         const st = computeState(cw, now);
         document.getElementById("psTitle").textContent = cw.name;
         const dirTxt = cw.angle !== undefined ? (" · 방향 " + Math.round(cw.angle) + "°") : "";
         document.getElementById("psMeta").textContent = (cw.dong || "안양시") + " · 길이 " + (cw.length || "-") + " · " + (cw.dist || "-") + "m" + dirTxt;
-        updateSigToggleBtn(document.getElementById("psToggleSig"), sig);
-        document.getElementById("psSignalBox").style.display = sig ? "flex" : "none";
-        document.getElementById("psNoSigBox").style.display = sig ? "none" : "flex";
-        document.getElementById("psOpenDetail").style.display = sig ? "inline-flex" : "none";
-        if (sig) {
-          document.getElementById("psLamp").className = "ps-lamp " + st.phase;
-          document.getElementById("psTimeNum").textContent = fmtMMSS(st.remaining);
-          document.getElementById("psTimeNum").style.color = st.phase === "green" ? "var(--green)" : "var(--red)";
-          const srcTxt = st.anchor ? (st.cfg.measured ? "실측" : "보정됨") : "예시";
-          document.getElementById("psTimeSub").textContent = srcTxt + " · " + (st.phase === "green" ? "빨강까지" : "초록까지");
-        }
+        document.getElementById("psLamp").className = "ps-lamp " + st.phase;
+        document.getElementById("psTimeNum").textContent = fmtMMSS(st.remaining);
+        document.getElementById("psTimeNum").style.color = st.phase === "green" ? "var(--green)" : "var(--red)";
+        const srcTxt = st.anchor ? (st.cfg.measured ? "실측" : "보정됨") : "예시";
+        document.getElementById("psTimeSub").textContent = srcTxt + " · " + (st.phase === "green" ? "빨강까지" : "초록까지");
       }
     }
 
-    // Update Full-Screen Detail if open
     if (selectedId && document.getElementById("detailView").classList.contains("active")) {
       const cw = allCrosswalks.find(c => c.id === selectedId);
       if (!cw) return;
       const st = computeState(cw, now);
-      const sig = hasSignal(cw);
-      updateSigToggleBtn(document.getElementById("detailToggleSig"), sig);
       const h = document.getElementById("housing");
       h.className = "housing " + st.phase + (st.remaining <= 5 ? " soon" : "");
       document.getElementById("iconRed").style.display = st.phase === "red" ? "block" : "none";
@@ -900,32 +735,19 @@
     const cw = allCrosswalks.find(c => c.id === id);
     if (!cw) return;
     const cfg = loadCfg(cw);
+    const p = getCwLatLng(cw);
     document.getElementById("cwTitle").textContent = cw.name;
     document.getElementById("cwSpec").textContent = cw.length ? ("길이 " + cw.length + " · " + cw.dist + "m") : "직접 추가";
     document.getElementById("redInput").value = cfg.red;
     document.getElementById("greenInput").value = cfg.green;
     document.getElementById("cwPlaceTitle").textContent = cw.name;
-    document.getElementById("cwCoords").textContent = (cw.dong || "안양시") + " · ID " + cw.id + " · " + cw.lat.toFixed(6) + ", " + cw.lon.toFixed(6);
+    document.getElementById("cwCoords").textContent = (cw.dong || "안양시") + " · ID " + cw.id + " · " + p.lat.toFixed(6) + ", " + p.lng.toFixed(6);
     document.getElementById("mapView").classList.remove("active");
     document.getElementById("detailView").classList.add("active");
     updateUI();
   }
 
-  // Toggle signalized / unsignalized
-  function toggleSelectedSig() {
-    if (!selectedId) return;
-    const cw = allCrosswalks.find(c => c.id === selectedId);
-    if (!cw) return;
-    const next = !hasSignal(cw);
-    setHasSignal(cw.id, next);
-    rebuildMarkers();
-    updateUI();
-    showToast(next ? "신호등 있는 건널목으로 표시했어요" : "무신호 횡단보도로 바꿨어요");
-  }
-  document.getElementById("psToggleSig").addEventListener("click", toggleSelectedSig);
-  document.getElementById("detailToggleSig").addEventListener("click", toggleSelectedSig);
-
-  // Preview buttons
+  // Controls
   document.getElementById("psMove").addEventListener("click", () => {
     if (!selectedId) return;
     moveModeId = selectedId;
@@ -935,41 +757,40 @@
   });
   document.getElementById("psHide").addEventListener("click", () => {
     if (!selectedId) return;
-    const h = loadHidden();
-    h.add(selectedId);
-    saveHidden(h);
-    closePreview();
-    rebuildMarkers();
-    showToast("지도에서 제외했어요");
+    const h = loadHidden(); h.add(selectedId); saveHidden(h);
+    closePreview(); rebuildOverlays(); showToast("지도에서 제외했어요");
   });
   document.getElementById("psOpenDetail").addEventListener("click", () => { if (selectedId) openDetail(selectedId); });
   document.getElementById("psSyncGreen").addEventListener("click", () => { if (selectedId) { saveAnchor(selectedId, "green"); showToast("초록 기준으로 보정했어요!"); updateUI(); } });
   document.getElementById("psSyncRed").addEventListener("click", () => { if (selectedId) { saveAnchor(selectedId, "red"); showToast("빨강 기준으로 보정했어요!"); updateUI(); } });
-  document.getElementById("btnResetHidden").addEventListener("click", () => {
-    localStorage.removeItem(LS_HIDDEN);
-    rebuildMarkers();
-    showToast("제외한 신호등을 모두 복원했어요");
-  });
+  document.getElementById("btnResetHidden").addEventListener("click", () => { localStorage.removeItem(LS_HIDDEN); rebuildOverlays(); showToast("제외한 신호등을 모두 복원했어요"); });
 
-  // Nav & Controls
   document.getElementById("btnBack").addEventListener("click", () => {
     document.getElementById("detailView").classList.remove("active");
     document.getElementById("mapView").classList.add("active");
-    setTimeout(() => map.invalidateSize(), 60);
+    if (map) setTimeout(() => map.relayout(), 60);
     updateUI();
   });
-  document.querySelectorAll(".layer-btn").forEach(b => b.addEventListener("click", () => setBaseLayer(b.dataset.layer)));
-  document.getElementById("btnHome").addEventListener("click", () => map.setView(HOME, 17));
+  document.querySelectorAll(".layer-btn").forEach(b => b.addEventListener("click", () => {
+    if (!map) return;
+    document.querySelectorAll(".layer-btn").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    map.setMapTypeId(b.dataset.type === "HYBRID" ? kakao.maps.MapTypeId.HYBRID : kakao.maps.MapTypeId.ROADMAP);
+  }));
+  document.getElementById("btnHome").addEventListener("click", () => {
+    if (map) { map.panTo(new kakao.maps.LatLng(HOME.lat, HOME.lng)); map.setLevel(3); }
+  });
   document.getElementById("btnGps").addEventListener("click", () => {
-    if (!navigator.geolocation) return showToast("이 기기에서 GPS를 지원하지 않아요");
+    if (!navigator.geolocation || !map) return showToast("이 기기에서 GPS를 지원하지 않아요");
     showToast("내 위치 확인 중...");
     navigator.geolocation.getCurrentPosition(pos => {
-      const ll = [pos.coords.latitude, pos.coords.longitude];
-      if (!userMarker) {
-        userMarker = L.circleMarker(ll, { radius: 8, fillColor: "#4e9af1", fillOpacity: 1, color: "#fff", weight: 3 }).addTo(map);
-      } else { userMarker.setLatLng(ll); }
-      map.setView(ll, 17);
-      showToast("내 위치로 이동했어요!");
+      const ll = new kakao.maps.LatLng(pos.coords.latitude, pos.coords.longitude);
+      if (!userOverlay) {
+        const d = document.createElement("div"); d.className = "gps-dot";
+        userOverlay = new kakao.maps.CustomOverlay({ position: ll, content: d, xAnchor: 0.5, yAnchor: 0.5, zIndex: 20 });
+        userOverlay.setMap(map);
+      } else { userOverlay.setPosition(ll); }
+      map.panTo(ll); map.setLevel(3); showToast("내 위치로 이동했어요!");
     }, () => showToast("위치 권한을 허용해 주세요."), { enableHighAccuracy: true, timeout: 8000 });
   });
 
@@ -1017,57 +838,68 @@
     document.getElementById("recBtn").className = "btn primary";
   });
 
-  // Key modal
-  const keySheet = document.getElementById("keySheet");
-  document.getElementById("btnKey").addEventListener("click", () => {
-    document.getElementById("vworldKeyInput").value = vworldKey;
-    keySheet.classList.add("open");
-  });
-  document.getElementById("closeKey").addEventListener("click", () => keySheet.classList.remove("open"));
-  document.getElementById("clearKey").addEventListener("click", () => {
-    vworldKey = ""; localStorage.removeItem(LS_VWORLD);
-    setBaseLayer(currentLayerName); keySheet.classList.remove("open"); showToast("브이월드 키를 지웠어요");
-  });
-  document.getElementById("saveKey").addEventListener("click", () => {
-    vworldKey = document.getElementById("vworldKeyInput").value.trim();
-    if (vworldKey) localStorage.setItem(LS_VWORLD, vworldKey);
-    else localStorage.removeItem(LS_VWORLD);
-    setBaseLayer(currentLayerName); keySheet.classList.remove("open");
-    showToast(vworldKey ? "브이월드 지도로 전환했어요!" : "기본 지도로 표시해요");
-  });
-
-  // Add crosswalk modal
+  // Add modal
   const addSheet = document.getElementById("addSheet");
   document.getElementById("btnOpenAdd").addEventListener("click", () => addSheet.classList.add("open"));
   document.getElementById("cancelAdd").addEventListener("click", () => addSheet.classList.remove("open"));
   document.getElementById("saveAdd").addEventListener("click", () => {
     const name = document.getElementById("newName").value.trim();
-    if (!name) return;
+    if (!name || !map) return;
     const c = map.getCenter();
     const cw = {
       id: "custom_" + Date.now(), name, dong: "사용자 추가", hasSignal: true, angle: 0, lengthNum: 14,
-      lat: Number(c.lat.toFixed(6)), lon: Number(c.lng.toFixed(6)), dist: 0, length: "14m",
+      lat: Number(c.getLat().toFixed(6)), lon: Number(c.getLng().toFixed(6)), dist: 0, length: "14m",
       red: Math.max(10, Number(document.getElementById("newRed").value) || 90),
       green: Math.max(5, Number(document.getElementById("newGreen").value) || 30), custom: true
     };
     const list = loadCustom(); list.push(cw);
     localStorage.setItem(LS_CUSTOM, JSON.stringify(list));
-    allCrosswalks.push(cw); rebuildMarkers();
+    allCrosswalks.push(cw); rebuildOverlays();
     document.getElementById("newName").value = "";
     addSheet.classList.remove("open");
     openPreview(cw.id);
   });
 
-  fetch("crosswalks.json")
-    .then(r => r.json())
-    .then(data => {
-      allCrosswalks = data.concat(loadCustom());
-      rebuildMarkers();
-      updateUI();
-    })
-    .catch(() => showToast("횡단보도 데이터를 불러오지 못했어요"));
+  // Boot Kakao Map
+  function initMap() {
+    map = new kakao.maps.Map(document.getElementById("map"), {
+      center: new kakao.maps.LatLng(HOME.lat, HOME.lng),
+      level: 3
+    });
+    const h = document.createElement("div"); h.className = "home-dot";
+    new kakao.maps.CustomOverlay({
+      position: new kakao.maps.LatLng(HOME.lat, HOME.lng),
+      content: h, xAnchor: 0.5, yAnchor: 0.5, zIndex: 1
+    }).setMap(map);
 
-  setInterval(updateUI, 500);
+    kakao.maps.event.addListener(map, "click", (mouseEvent) => {
+      if (moveModeId) {
+        const ll = mouseEvent.latLng;
+        setCwLatLng(moveModeId, ll.getLat(), ll.getLng());
+        const id = moveModeId; moveModeId = null;
+        rebuildOverlays(); openPreview(id);
+        showToast("위치를 저장했어요!");
+        return;
+      }
+      closePreview();
+    });
+
+    fetch("crosswalks.json")
+      .then(r => r.json())
+      .then(data => {
+        allCrosswalks = data.concat(loadCustom());
+        rebuildOverlays();
+        updateUI();
+      })
+      .catch(() => showToast("횡단보도 데이터를 불러오지 못했어요"));
+    setInterval(updateUI, 500);
+  }
+
+  if (window.kakao && window.kakao.maps) {
+    kakao.maps.load(initMap);
+  } else {
+    document.getElementById("map").innerHTML = "<div style='padding:32px;color:#222;font-size:14px;text-align:center;'>카카오맵 SDK를 불러오지 못했어요. 도메인(channi47.github.io) 설정을 확인해 주세요.</div>";
+  }
 })();
 </script>
 </body>
