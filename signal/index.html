@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>평촌 신호등</title>
+<title>실시간 신호등</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=deb8841ffde644356d5eec94764ab0ea&autoload=false"></script>
 <style>
@@ -421,7 +421,7 @@
 <section id="mapView" class="view active">
   <div class="map-topbar">
     <div class="title-pill" style="display:flex;align-items:center;gap:6px;">
-      <h1>평촌 신호등</h1>
+      <h1>실시간 신호등</h1>
       <span id="liveDot" title="실시간 동기화 연결 중" style="width:7px;height:7px;border-radius:50%;background:#64748b;display:inline-block;transition:background-color 0.3s,box-shadow 0.3s;"></span>
     </div>
     <div class="right-pills">
@@ -648,9 +648,9 @@
   <div class="sheet" style="max-width:340px;margin:0 20px;border-radius:22px;padding:22px 20px 18px;gap:14px;">
     <div style="text-align:center;">
       <div style="font-size:32px;line-height:1;margin-bottom:8px;">🚦</div>
-      <h3 style="margin:0 0 6px;font-size:19px;font-weight:800;">평촌 신호등</h3>
+      <h3 style="margin:0 0 6px;font-size:19px;font-weight:800;">실시간 신호등</h3>
       <div style="font-size:13px;color:var(--text-dim);line-height:1.45;">
-        우리 동네 횡단보도 신호를<br>직접 기록하고 함께 보는 지도예요.
+        전국 횡단보도 신호를 함께 보고,<br>직접 기록해 공유하는 지도예요.
       </div>
     </div>
     <div style="display:flex;flex-direction:column;gap:9px;background:var(--lens-bg);border:1px solid #242a32;border-radius:14px;padding:12px 13px;font-size:13px;line-height:1.45;">
@@ -1822,21 +1822,13 @@
     let ulsanPollTimer = null;
     let selectedLiveId = null;
 
-    function getDirCrosswalkPath(lat, lng, d) {
-      // 1 deg lat ≈ 111000m, 1 deg lng at 35.5°N ≈ 90400m
-      const distM = 17, halfLenM = 10;
-      const cx = lng + (d.dx * distM) / 90400;
-      const cy = lat + (d.dy * distM) / 111000;
-      // Perpendicular unit vector (-dy, dx)
-      const px = -d.dy, py = d.dx;
-      return [
-        new kakao.maps.LatLng(cy + (py * halfLenM) / 111000, cx + (px * halfLenM) / 90400),
-        new kakao.maps.LatLng(cy - (py * halfLenM) / 111000, cx - (px * halfLenM) / 90400)
-      ];
-    }
-    function getDirLabelPos(lat, lng, d) {
-      const distM = 28;
-      return new kakao.maps.LatLng(lat + (d.dy * distM) / 111000, lng + (d.dx * distM) / 90400);
+    function getDirCrosswalkInfo(ix, d) {
+      const snapped = ix.dirs && ix.dirs[d.k];
+      if (!snapped || !snapped.p1 || !snapped.p2) return null;
+      const p1 = new kakao.maps.LatLng(snapped.p1[0], snapped.p1[1]);
+      const p2 = new kakao.maps.LatLng(snapped.p2[0], snapped.p2[1]);
+      const mid = new kakao.maps.LatLng((snapped.p1[0] + snapped.p2[0]) / 2, (snapped.p1[1] + snapped.p2[1]) / 2);
+      return { path: [p1, p2], mid };
     }
     function getActiveDirSignals(item) {
       if (!item) return [];
@@ -1939,28 +1931,31 @@
         if (showStripes && dirs.length > 0) {
           entry.ov.setMap(null);
           const activeKeys = {};
+          let drawnCount = 0;
           for (const sig of dirs) {
             const dk = sig.d.k;
+            const cwInfo = getDirCrosswalkInfo(ix, sig.d);
+            if (!cwInfo) continue; // Only draw stripes on actual OSM roads/crossings!
             activeKeys[dk] = true;
+            drawnCount++;
             const sec = liveRemainingSec(sig.rawMs);
             const col = sig.isGreen ? "#16b857" : "#e03b31";
             const dashCol = sig.isGreen ? "#eafff1" : "#ffeceb";
             const badgeCol = sig.isGreen ? "#2be36d" : "#ff4d42";
             if (!entry.stripes[dk]) {
-              const path = getDirCrosswalkPath(ix.lat, ix.lng, sig.d);
               const base = new kakao.maps.Polyline({
-                path, strokeWeight: 9, strokeColor: col, strokeOpacity: 0.92, strokeStyle: "solid", zIndex: 14
+                path: cwInfo.path, strokeWeight: 9, strokeColor: col, strokeOpacity: 0.92, strokeStyle: "solid", zIndex: 14
               });
               const dash = new kakao.maps.Polyline({
-                path, strokeWeight: 5.5, strokeColor: dashCol, strokeOpacity: 0.95, strokeStyle: "shortdash", zIndex: 15
+                path: cwInfo.path, strokeWeight: 5.5, strokeColor: dashCol, strokeOpacity: 0.95, strokeStyle: "shortdash", zIndex: 15
               });
               const lblEl = document.createElement("div");
-              lblEl.style.cssText = "padding:2px 6px;border-radius:999px;background:rgba(15,19,24,0.92);border:1.5px solid " + badgeCol + ";color:" + badgeCol + ";font-size:10px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.45);";
+              lblEl.style.cssText = "padding:2px 5px;border-radius:999px;background:rgba(15,19,24,0.92);border:1.5px solid " + badgeCol + ";color:" + badgeCol + ";font-size:10px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.45);";
               lblEl.addEventListener("click", (e) => { e.stopPropagation(); openLiveSheet(ix.crsrdId); });
               kakao.maps.event.addListener(base, "click", () => openLiveSheet(ix.crsrdId));
               kakao.maps.event.addListener(dash, "click", () => openLiveSheet(ix.crsrdId));
               const lbl = new kakao.maps.CustomOverlay({
-                position: getDirLabelPos(ix.lat, ix.lng, sig.d),
+                position: cwInfo.mid,
                 content: lblEl, yAnchor: 0.5, xAnchor: 0.5, zIndex: 20
               });
               entry.stripes[dk] = { base, dash, lbl, lblEl };
@@ -1974,6 +1969,16 @@
             s.base.setMap(map);
             s.dash.setMap(map);
             s.lbl.setMap(map);
+          }
+          if (drawnCount === 0) {
+            entry.ov.setMap(map);
+            const picked = pickLiveSignal(ulsanLive[id]);
+            if (picked) {
+              const sec = liveRemainingSec(picked.rawMs);
+              const col = picked.isGreen ? "#2be36d" : "#ff4d42";
+              entry.el.style.borderColor = col;
+              entry.el.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:' + col + ';display:inline-block;"></span><span style="color:' + col + ';">' + sec + 's</span>';
+            }
           }
           for (const dk of Object.keys(entry.stripes)) {
             if (!activeKeys[dk]) {
