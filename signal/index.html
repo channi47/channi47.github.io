@@ -150,12 +150,13 @@
     box-shadow: 0 0 0 4px rgba(254,229,0,0.35);
   }
   .map-toast {
-    position: absolute; left: 50%; top: max(84px, calc(env(safe-area-inset-top) + 72px));
+    position: fixed; left: 50%; top: max(20px, calc(env(safe-area-inset-top) + 16px));
     transform: translateX(-50%);
-    background: rgba(15, 19, 24, 0.95); border: 1px solid var(--casing-edge);
-    color: #fff; font-size: 12px; font-weight: 600;
-    padding: 7px 14px; border-radius: 999px; z-index: 50;
-    opacity: 0; pointer-events: none; white-space: nowrap; transition: opacity 0.2s;
+    background: rgba(15, 19, 24, 0.96); border: 1px solid var(--casing-edge);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.55);
+    color: #fff; font-size: 13px; font-weight: 700;
+    padding: 9px 16px; border-radius: 999px; z-index: 9999;
+    opacity: 0; pointer-events: none; white-space: nowrap; transition: opacity 0.2s, transform 0.2s;
   }
   .map-toast.show { opacity: 1; }
 
@@ -445,8 +446,6 @@
     <button id="drawCancel" class="draw-cancel" type="button">취소</button>
   </div>
 
-  <div id="mapToast" class="map-toast"></div>
-
   <div id="mapBottom" class="map-bottom">
     <button id="btnCalFilter" class="bottom-btn" type="button">보정됨만</button>
     <button id="btnInterFilter" class="bottom-btn" type="button">교차로만</button>
@@ -515,13 +514,13 @@
 </section>
 
 <section id="detailView" class="view">
-  <div class="detail-inner">
-    <div class="col">
-      <div class="detail-top">
-        <button id="btnBack" class="btn small" type="button" style="flex:0 0 auto;padding:0 14px;">← 지도로</button>
-        <span id="detailBadge" class="status-badge">보정 전</span>
-      </div>
-      <section id="housing" class="housing red">
+  <div class="detail-inner" style="flex-direction:column;align-items:center;">
+    <div style="width:100%;max-width:460px;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+      <button id="btnBack" class="btn small" type="button" style="flex:0 0 auto;padding:0 14px;">← 지도로</button>
+      <span id="detailBadge" class="status-badge">측정 전</span>
+    </div>
+    <div style="width:100%;max-width:460px;display:flex;flex-direction:column;gap:14px;">
+      <section id="housing" class="housing red" style="display:none;">
         <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:0 4px;">
           <strong id="cwTitle" style="font-size:18px;">학의로 · 관악대로 진입</strong>
           <span id="cwSpec" style="font-size:12px;color:var(--text-dim);">길이 16.7m</span>
@@ -561,49 +560,53 @@
           <button id="btnSyncRed" class="sync-btn red" type="button"><span class="legend-dot r"></span> 지금 빨강</button>
         </div>
       </section>
-    </div>
 
-    <div class="col">
-      <section class="panel">
-        <h2><span>신호 주기 측정</span><span style="font-size:12px;color:var(--text-dim);">자동 저장</span></h2>
-        <p class="hint">지금 보이는 색으로 바로 시작해 보세요. 바뀔 때마다 한 번씩만 누르면 빨강·초록 시간이 자동으로 저장돼요.</p>
-        <div style="background:var(--lens-bg);border:1px solid #242a32;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px;">
+      <section id="recPanel" class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">
+          <h2 style="margin:0;"><span id="recPanelTitle">신호 주기 측정</span></h2>
+          <span id="recPanelSub" style="font-size:12px;color:var(--text-dim);">자동 저장</span>
+        </div>
+        <div id="recCwName" style="font-size:13px;color:var(--text-dim);margin-top:-2px;"></div>
+        <div style="background:var(--lens-bg);border:1px solid #242a32;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:12px;">
           <div id="recPills" style="display:flex;gap:6px;font-size:11px;font-weight:700;">
             <span id="recP1" style="flex:1;text-align:center;padding:4px 0;border-radius:8px;background:#1d2530;color:#fff;">① 시작</span>
             <span id="recP2" style="flex:1;text-align:center;padding:4px 0;border-radius:8px;background:#12171d;color:var(--text-dim);">② 색 바뀜</span>
-            <span id="recP3" style="flex:1;text-align:center;padding:4px 0;border-radius:8px;background:#12171d;color:var(--text-dim);">③ 저장</span>
+            <span id="recP3" style="flex:1;text-align:center;padding:4px 0;border-radius:8px;background:#12171d;color:var(--text-dim);">③ 완료</span>
           </div>
-          <div style="display:flex;justify-content:space-between;align-items:baseline;">
-            <span id="recStep" style="font-size:13px;font-weight:700;color:var(--text-dim);">지금 신호 색으로 시작</span>
-            <span id="recTime" style="font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;">0.0s</span>
+          <div style="text-align:center;padding:4px 0;">
+            <div id="recStep" style="font-size:14px;font-weight:700;color:#e2e8f0;margin-bottom:4px;">지금 보이는 신호 색을 눌러 주세요</div>
+            <div id="recTime" style="font-size:38px;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums;color:#f8fafc;">0.0s</div>
           </div>
           <div id="recStartRow" class="row" style="gap:8px;">
-            <button id="recStartRed" class="sync-btn red" style="flex:1;min-height:48px;font-size:14px;" type="button"><span class="legend-dot r"></span> 빨강 시작</button>
-            <button id="recStartGreen" class="sync-btn green" style="flex:1;min-height:48px;font-size:14px;" type="button"><span class="legend-dot g"></span> 초록 시작</button>
+            <button id="recStartRed" class="sync-btn red" style="flex:1;min-height:54px;font-size:15px;" type="button"><span class="legend-dot r"></span> 빨강 시작</button>
+            <button id="recStartGreen" class="sync-btn green" style="flex:1;min-height:54px;font-size:15px;" type="button"><span class="legend-dot g"></span> 초록 시작</button>
           </div>
           <div id="recActiveRow" class="row" style="display:none;gap:8px;">
-            <button id="recBtn" class="btn primary" style="flex:1;min-height:48px;font-size:14px;" type="button">다음 색 바뀜</button>
-            <button id="recReset" class="btn small" style="flex:0 0 64px;min-height:48px;" type="button">취소</button>
+            <button id="recBtn" class="btn primary" style="flex:1;min-height:54px;font-size:15px;" type="button">다음 색 바뀜</button>
+            <button id="recReset" class="btn small" style="flex:0 0 64px;min-height:54px;" type="button">취소</button>
           </div>
         </div>
-        <div class="dur-grid">
-          <div class="dur-box">
-            <label for="redInput">빨강 길이 (초)</label>
-            <div class="stepper">
-              <button class="btn small" data-step="red" data-delta="-5" type="button">-5</button>
-              <input id="redInput" type="number" min="10" max="300" value="" placeholder="-">
-              <button class="btn small" data-step="red" data-delta="5" type="button">+5</button>
+        <details id="manualDetails" style="margin-top:2px;">
+          <summary style="cursor:pointer;font-size:12px;color:var(--text-dim);font-weight:600;padding:4px 2px;list-style:none;">직접 초 입력하기 ▾</summary>
+          <div class="dur-grid" style="margin-top:8px;">
+            <div class="dur-box">
+              <label for="redInput">빨강 길이 (초)</label>
+              <div class="stepper">
+                <button class="btn small" data-step="red" data-delta="-5" type="button">-5</button>
+                <input id="redInput" type="number" min="10" max="300" value="" placeholder="-">
+                <button class="btn small" data-step="red" data-delta="5" type="button">+5</button>
+              </div>
+            </div>
+            <div class="dur-box">
+              <label for="greenInput">초록 길이 (초)</label>
+              <div class="stepper">
+                <button class="btn small" data-step="green" data-delta="-5" type="button">-5</button>
+                <input id="greenInput" type="number" min="5" max="180" value="" placeholder="-">
+                <button class="btn small" data-step="green" data-delta="5" type="button">+5</button>
+              </div>
             </div>
           </div>
-          <div class="dur-box">
-            <label for="greenInput">초록 길이 (초)</label>
-            <div class="stepper">
-              <button class="btn small" data-step="green" data-delta="-5" type="button">-5</button>
-              <input id="greenInput" type="number" min="5" max="180" value="" placeholder="-">
-              <button class="btn small" data-step="green" data-delta="5" type="button">+5</button>
-            </div>
-          </div>
-        </div>
+        </details>
       </section>
       <section class="panel">
         <h2 id="cwPlaceTitle">건널목 관리</h2>
@@ -620,6 +623,9 @@
     </div>
   </div>
 </section>
+
+<!-- Top-level Toast (always visible above map, settings, and all popups) -->
+<div id="mapToast" class="map-toast"></div>
 
 <!-- First-visit Intro Modal -->
 <div id="introSheet" class="sheet-bg" style="z-index:250;align-items:center;">
@@ -1349,17 +1355,25 @@
       const st = computeState(cw, now);
       const hasTimer = !!(st.anchor && st.hasCycle);
       const h = document.getElementById("housing");
-      h.className = "housing " + (st.anchor ? (st.phase + (hasTimer && st.remaining <= 5 ? " soon" : "")) : "red");
-      document.getElementById("iconRed").style.display = (!st.anchor || st.phase === "red") ? "block" : "none";
-      document.getElementById("iconGreen").style.display = (st.anchor && st.phase === "green") ? "block" : "none";
-      document.getElementById("phaseLabel").textContent = !st.anchor ? "아직 측정 전" : (st.phase === "green" ? "지금 초록" : "지금 빨강");
-      document.getElementById("timerNext").textContent = hasTimer ? (st.phase === "green" ? "빨강까지" : "초록까지") : "주기를 재거나 입력해 주세요";
-      document.getElementById("timerDigits").textContent = hasTimer ? fmtMMSS(st.remaining) : "--:--";
-      document.getElementById("barFill").style.width = hasTimer ? (Math.max(0, Math.min(100, (st.remaining / st.duration) * 100)) + "%") : "0%";
-      document.getElementById("cycleText").textContent = st.hasCycle ? ("빨강 " + st.cfg.red + "초 / 초록 " + st.cfg.green + "초") : "주기 미설정";
-      document.getElementById("anchorText").textContent = st.anchor
-        ? (fmtCalTime(st.anchor.ts) + " (" + (TOD_LABELS[st.anchorSlot] || "") + (st.slotMatch ? "" : " · 바뀜") + ")")
-        : "미보정";
+      h.style.display = st.hasCycle ? "" : "none";
+      const recCwName = document.getElementById("recCwName");
+      if (recCwName) {
+        recCwName.textContent = cw.name + " · " + (cw.dong || "평촌");
+        recCwName.style.display = st.hasCycle ? "none" : "block";
+      }
+      if (st.hasCycle) {
+        h.className = "housing " + (st.anchor ? (st.phase + (hasTimer && st.remaining <= 5 ? " soon" : "")) : "red");
+        document.getElementById("iconRed").style.display = (!st.anchor || st.phase === "red") ? "block" : "none";
+        document.getElementById("iconGreen").style.display = (st.anchor && st.phase === "green") ? "block" : "none";
+        document.getElementById("phaseLabel").textContent = !st.anchor ? "아직 측정 전" : (st.phase === "green" ? "지금 초록" : "지금 빨강");
+        document.getElementById("timerNext").textContent = hasTimer ? (st.phase === "green" ? "빨강까지" : "초록까지") : "주기를 재거나 입력해 주세요";
+        document.getElementById("timerDigits").textContent = hasTimer ? fmtMMSS(st.remaining) : "--:--";
+        document.getElementById("barFill").style.width = hasTimer ? (Math.max(0, Math.min(100, (st.remaining / st.duration) * 100)) + "%") : "0%";
+        document.getElementById("cycleText").textContent = "빨강 " + st.cfg.red + "초 / 초록 " + st.cfg.green + "초";
+        document.getElementById("anchorText").textContent = st.anchor
+          ? (fmtCalTime(st.anchor.ts) + " (" + (TOD_LABELS[st.anchorSlot] || "") + (st.slotMatch ? "" : " · 바뀜") + ")")
+          : "미보정";
+      }
       const db = document.getElementById("detailBadge");
       db.textContent = hasTimer ? (st.cfg.measured ? "실측됨" : "보정됨") : (st.anchor ? "색만 기록됨" : "측정 전");
       db.classList.toggle("ok", hasTimer);
@@ -1506,8 +1520,8 @@
     document.getElementById("recActiveRow").style.display = "none";
     document.getElementById("recTime").textContent = "0.0s";
     const stepEl = document.getElementById("recStep");
-    stepEl.textContent = msg || "지금 신호 색으로 시작";
-    stepEl.style.color = msg ? "#8dffb5" : "var(--text-dim)";
+    stepEl.textContent = msg || "지금 보이는 신호 색을 눌러 주세요";
+    stepEl.style.color = msg ? "#8dffb5" : "#e2e8f0";
     setRecPills(0);
   }
   function beginRec(phase) {
@@ -1518,10 +1532,10 @@
     const stepEl = document.getElementById("recStep");
     const btn = document.getElementById("recBtn");
     stepEl.style.color = phase === "red" ? "var(--red)" : "var(--green)";
-    stepEl.textContent = (phase === "red" ? "빨강" : "초록") + " 측정 중...";
-    btn.textContent = phase === "red" ? "초록 바뀔 때 누르기" : "빨강 바뀔 때 누르기";
+    stepEl.textContent = phase === "red" ? "초록불로 바뀌면 눌러 주세요" : "빨강불로 바뀌면 눌러 주세요";
+    btn.textContent = phase === "red" ? "초록불로 바뀜" : "빨강불로 바뀜";
     btn.className = phase === "red" ? "sync-btn green" : "sync-btn red";
-    btn.style.cssText = "flex:1;min-height:48px;font-size:14px;";
+    btn.style.cssText = "flex:1;min-height:54px;font-size:15px;";
     setRecPills(1);
   }
   document.getElementById("recStartRed").addEventListener("click", () => beginRec("red"));
@@ -1535,10 +1549,10 @@
       recState.t2 = now; recState.step = 2;
       const nextPhase = recState.firstPhase === "red" ? "green" : "red";
       stepEl.style.color = nextPhase === "red" ? "var(--red)" : "var(--green)";
-      stepEl.textContent = (recState.firstPhase === "red" ? "빨강 " : "초록 ") + firstSec + "초 · " + (nextPhase === "red" ? "빨강" : "초록") + " 측정 중...";
-      btn.textContent = nextPhase === "red" ? "다시 초록 될 때 누르기" : "다시 빨강 될 때 누르기";
+      stepEl.textContent = (recState.firstPhase === "red" ? "빨강 " : "초록 ") + firstSec + "초 · 다시 " + (recState.firstPhase === "red" ? "빨강불이면 끝!" : "초록불이면 끝!");
+      btn.textContent = nextPhase === "red" ? "다시 초록불 · 저장하기" : "다시 빨강불 · 저장하기";
       btn.className = nextPhase === "red" ? "sync-btn green" : "sync-btn red";
-      btn.style.cssText = "flex:1;min-height:48px;font-size:14px;";
+      btn.style.cssText = "flex:1;min-height:54px;font-size:15px;";
       setRecPills(2);
     } else if (recState.step === 2) {
       const d1 = Math.round((recState.t2 - recState.t1) / 1000);
