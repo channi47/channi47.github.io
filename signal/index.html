@@ -1834,8 +1834,27 @@
       if (!snapped || !snapped.p1 || !snapped.p2) return null;
       const p1 = new kakao.maps.LatLng(snapped.p1[0], snapped.p1[1]);
       const p2 = new kakao.maps.LatLng(snapped.p2[0], snapped.p2[1]);
-      const mid = new kakao.maps.LatLng((snapped.p1[0] + snapped.p2[0]) / 2, (snapped.p1[1] + snapped.p2[1]) / 2);
-      return { path: [p1, p2], mid };
+      const midLat = (snapped.p1[0] + snapped.p2[0]) / 2;
+      const midLng = (snapped.p1[1] + snapped.p2[1]) / 2;
+      const mid = new kakao.maps.LatLng(midLat, midLng);
+      // Outward vector from intersection center -> approach road
+      const dy = (midLat - ix.lat) * 111000;
+      const dx = (midLng - ix.lng) * 89000;
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len, uy = dy / len;
+      // Push vehicle badge outward to ~36m so all 4 directions separate cleanly without overlap
+      const pushM = Math.max(36, len + 12);
+      const carMid = new kakao.maps.LatLng(ix.lat + (uy * pushM) / 111000, ix.lng + (ux * pushM) / 89000);
+      // Driving heading INTO the intersection (-ux, -uy), CSS rotate deg (0=up/North, clockwise+)
+      const driveDeg = Math.round(Math.atan2(-ux, -uy) * 180 / Math.PI);
+      return { path: [p1, p2], mid, carMid, driveDeg };
+    }
+    function arrowSvg(type, deg, color) {
+      if (type === "straight") {
+        return '<svg width="10" height="10" viewBox="0 0 16 16" style="flex:0 0 10px;transform:rotate(' + deg + 'deg);display:block;"><path d="M8 14V3M8 3L3.5 7.5M8 3L12.5 7.5" stroke="' + color + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
+      }
+      // Left-turn arrow relative to driving UP (straight up then bends left)
+      return '<svg width="10" height="10" viewBox="0 0 16 16" style="flex:0 0 10px;transform:rotate(' + deg + 'deg);display:block;"><path d="M11 14V8C11 6.3 9.7 5 8 5H3M3 5L6.5 1.8M3 5L6.5 8.2" stroke="' + color + '" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
     }
     function getActiveDirSignals(item) {
       if (!item) return [];
@@ -1974,16 +1993,18 @@
               kakao.maps.event.addListener(base, "click", () => openLiveSheet(ix.crsrdId));
               kakao.maps.event.addListener(dash, "click", () => openLiveSheet(ix.crsrdId));
               const lbl = new kakao.maps.CustomOverlay({
-                position: cwInfo.mid,
+                position: isPed ? cwInfo.mid : cwInfo.carMid,
                 content: lblEl, yAnchor: 0.5, xAnchor: 0.5, zIndex: 20
               });
               entry.stripes[dk] = { base, dash, lbl, lblEl };
             }
             const s = entry.stripes[dk];
-            s.base.setOptions({ strokeWeight: isPed ? 9 : 8, strokeColor: isPed ? col : "#0f172a" });
-            s.dash.setOptions({ strokeWeight: isPed ? 5.5 : 4.5, strokeColor: innerCol, strokeStyle: isPed ? "shortdash" : "solid" });
+            s.lbl.setPosition(isPed ? cwInfo.mid : cwInfo.carMid);
+            s.base.setOptions({ strokeWeight: isPed ? 9 : 7, strokeColor: isPed ? col : "#0f172a" });
+            s.dash.setOptions({ strokeWeight: isPed ? 5.5 : 4, strokeColor: innerCol, strokeStyle: isPed ? "shortdash" : "solid" });
             s.lblEl.style.borderRadius = isPed ? "999px" : "6px";
             s.lblEl.style.borderColor = borderCol;
+            s.lblEl.style.padding = isPed ? "2px 6px" : "2px 5px";
             if (isPed) {
               s.lblEl.style.color = badgeCol;
               s.lblEl.textContent = sec + "s";
@@ -1991,11 +2012,11 @@
               const parts = [];
               if (sig.st) {
                 const c = sig.st.isGreen ? "#2be36d" : "#ff4d42";
-                parts.push('<span style="color:' + c + ';">↑' + liveRemainingSec(sig.st.rawMs) + '</span>');
+                parts.push('<span style="display:inline-flex;align-items:center;gap:1.5px;color:' + c + ';">' + arrowSvg("straight", cwInfo.driveDeg, c) + '<span>' + liveRemainingSec(sig.st.rawMs) + '</span></span>');
               }
               if (sig.lt) {
                 const c = sig.lt.isGreen ? "#2be36d" : "#ff4d42";
-                parts.push('<span style="color:' + c + ';">←' + liveRemainingSec(sig.lt.rawMs) + '</span>');
+                parts.push('<span style="display:inline-flex;align-items:center;gap:1.5px;color:' + c + ';">' + arrowSvg("left", cwInfo.driveDeg, c) + '<span>' + liveRemainingSec(sig.lt.rawMs) + '</span></span>');
               }
               s.lblEl.innerHTML = parts.join('<span style="color:#475569;margin:0 2px;">·</span>');
             }
