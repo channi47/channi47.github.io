@@ -448,6 +448,7 @@
   <div id="mapBottom" class="map-bottom">
     <button id="btnCalFilter" class="bottom-btn" type="button">보정됨만</button>
     <button id="btnInterFilter" class="bottom-btn" type="button">교차로만</button>
+    <button id="btnRegionToggle" class="bottom-btn" type="button">울산 실시간</button>
     <button id="btnOpenAdd" class="bottom-btn accent" type="button">+ 추가</button>
     <button id="btnResetHidden" class="bottom-btn" type="button" style="display:none;">복원</button>
   </div>
@@ -622,6 +623,22 @@
     </div>
   </div>
 </section>
+
+<!-- Live API Intersection Bottom Sheet (Ulsan real-time) -->
+<div id="liveSheet" class="preview-sheet" role="dialog" aria-label="실시간 신호 정보">
+  <div class="sheet-grab"></div>
+  <div class="ps-head" style="align-items:center;">
+    <div style="min-width:0;flex:1;">
+      <div style="display:flex;align-items:center;gap:6px;">
+        <div id="lsTitle" class="ps-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">울산 교차로</div>
+        <span class="ps-badge ok" style="background:rgba(43,227,109,0.16);color:#8dffb5;border:1px solid rgba(43,227,109,0.35);">실시간</span>
+      </div>
+      <div id="lsMeta" class="ps-meta">울산광역시 · 갱신 대기</div>
+    </div>
+    <button id="lsClose" class="ps-gear-btn" type="button">닫기</button>
+  </div>
+  <div id="lsDirs" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px;"></div>
+</div>
 
 <!-- Top-level Toast (always visible above map, settings, and all popups) -->
 <div id="mapToast" class="map-toast"></div>
@@ -1782,6 +1799,213 @@
     if (Date.now() >= hideUntil) {
       introSheet.classList.add("open");
     }
+
+    // ===== Ulsan Live Real-Time Signal Layer (via Cloudflare Worker signal-relay) =====
+    const SIGNAL_RELAY = "https://signal-relay.hcp9980.workers.dev";
+    const ULSAN_CENTER = { lat: 35.5384, lng: 129.3114 };
+    const ULSAN_DIRS = [
+      { k: "nt", label: "북" }, { k: "et", label: "동" },
+      { k: "st", label: "남" }, { k: "wt", label: "서" },
+      { k: "ne", label: "북동" }, { k: "se", label: "남동" },
+      { k: "sw", label: "남서" }, { k: "nw", label: "북서" }
+    ];
+    let ulsanMap = null; // [{ crsrdId, crsrdNm, lat, lng }]
+    let ulsanLive = {}; // crsrdId -> raw item
+    let ulsanFetchedAt = 0;
+    let ulsanRegDt = "";
+    let ulsanOverlays = {}; // crsrdId -> { ov, el }
+    let ulsanActive = false;
+    let ulsanPollTimer = null;
+    let selectedLiveId = null;
+
+    function isInUlsan(lat, lng) {
+      return lat >= 35.38 && lat <= 35.72 && lng >= 129.05 && lng <= 129.55;
+    }
+    function pickLiveSignal(item) {
+      if (!item) return null;
+      // Prefer pedestrian signal (Pdsg), fallback straight signal (Stsg)
+      for (const sig of ["Pdsg", "Stsg"]) {
+        for (const d of ULSAN_DIRS) {
+          const stts = item[d.k + sig + "SttsNm"];
+          const rawMs = item[d.k + sig + "RmndCs"];
+          if (stts && rawMs != null && !Number.isNaN(Number(rawMs)) && Number(rawMs) > 0) {
+            const isGreen = String(stts).toLowerCase().includes("allowed") || String(stts).toLowerCase().includes("green");
+            return { dir: d.label, kind: sig === "Pdsg" ? "보행" : "직진", isGreen, rawMs: Number(rawMs) };
+          }
+        }
+      }
+      return null;
+    }
+    function liveRemainingSec(rawMs) {
+      const elapsedMs = Math.max(0, Date.now() - ulsanFetchedAt);
+      return Math.max(0, Math.round((rawMs - elapsedMs) / 1000));
+    }
+    function buildUlsanNode(ix) {
+      const el = document.createElement("div");
+      el.style.cssText = "display:flex;align-items:center;gap:4px;padding:3px 7px;border-radius:999px;background:rgba(15,19,24,0.92);border:1.5px solid #475569;color:#f8fafc;font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,0.45);";
+      el.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#64748b;display:inline-block;"></span><span>·</span>';
+      el.addEventListener("click", (e) => { e.stopPropagation(); openLiveSheet(ix.crsrdId); });
+      return el;
+    }
+    function renderUlsanOverlays() {
+      if (!ulsanMap || !ulsanActive) {
+        Object.values(ulsanOverlays).forEach(o => o.ov.setMap(null));
+        return;
+      }
+      const b = map.getBounds();
+      const sw = b.getSouthWest(), ne = b.getNorthEast();
+      const level = map.getLevel();
+      const maxShown = level <= 4 ? 160 : (level <= 6 ? 80 : 40);
+      let shown = 0;
+      for (const ix of ulsanMap) {
+        const inView = ix.lat >= sw.getLat() && ix.lat <= ne.getLat() && ix.lng >= sw.getLng() && ix.lng <= ne.getLng();
+        if (!inView || shown >= maxShown) {
+          if (ulsanOverlays[ix.crsrdId]) ulsanOverlays[ix.crsrdId].ov.setMap(null);
+          continue;
+        }
+        shown++;
+        if (!ulsanOverlays[ix.crsrdId]) {
+          const el = buildUlsanNode(ix);
+          const ov = new kakao.maps.CustomOverlay({
+            position: new kakao.maps.LatLng(ix.lat, ix.lng),
+            content: el, yAnchor: 0.5, xAnchor: 0.5, zIndex: 18
+          });
+          ulsanOverlays[ix.crsrdId] = { ov, el, ix };
+        }
+        ulsanOverlays[ix.crsrdId].ov.setMap(map);
+      }
+      updateUlsanTicks();
+    }
+    function updateUlsanTicks() {
+      if (!ulsanActive) return;
+      for (const id of Object.keys(ulsanOverlays)) {
+        const entry = ulsanOverlays[id];
+        if (!entry.ov.getMap()) continue;
+        const picked = pickLiveSignal(ulsanLive[id]);
+        if (!picked) {
+          entry.el.style.borderColor = "#475569";
+          entry.el.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#64748b;display:inline-block;"></span><span>·</span>';
+          continue;
+        }
+        const sec = liveRemainingSec(picked.rawMs);
+        const col = picked.isGreen ? "#2be36d" : "#ff4d42";
+        entry.el.style.borderColor = col;
+        entry.el.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:' + col + ';display:inline-block;"></span><span style="color:' + col + ';">' + sec + 's</span>';
+      }
+      if (selectedLiveId) renderLiveSheetDirs(selectedLiveId);
+    }
+    function renderLiveSheetDirs(id) {
+      const item = ulsanLive[id];
+      const box = document.getElementById("lsDirs");
+      if (!box) return;
+      if (!item) {
+        box.innerHTML = '<div style="grid-column:1/-1;color:var(--text-dim);font-size:13px;text-align:center;padding:12px 0;">실시간 신호 수신 대기 중...</div>';
+        return;
+      }
+      document.getElementById("lsMeta").textContent = "울산광역시 · " + (ulsanRegDt ? ulsanRegDt.slice(11, 19) + " 기준" : "실시간");
+      let html = "";
+      for (const d of ULSAN_DIRS) {
+        const pStts = item[d.k + "PdsgSttsNm"], pMs = item[d.k + "PdsgRmndCs"];
+        const sStts = item[d.k + "StsgSttsNm"], sMs = item[d.k + "StsgRmndCs"];
+        const useP = pStts && pMs != null && Number(pMs) > 0;
+        const useS = sStts && sMs != null && Number(sMs) > 0;
+        if (!useP && !useS) continue;
+        const stts = useP ? pStts : sStts;
+        const rawMs = Number(useP ? pMs : sMs);
+        const isGreen = String(stts).toLowerCase().includes("allowed") || String(stts).toLowerCase().includes("green");
+        const col = isGreen ? "#2be36d" : "#ff4d42";
+        const bg = isGreen ? "rgba(43,227,109,0.10)" : "rgba(255,77,66,0.10)";
+        const sec = liveRemainingSec(rawMs);
+        html += '<div style="background:' + bg + ';border:1px solid ' + (isGreen ? "rgba(43,227,109,0.35)" : "rgba(255,77,66,0.35)") + ';border-radius:12px;padding:9px 11px;display:flex;justify-content:space-between;align-items:center;">'
+          + '<div><div style="font-size:12px;font-weight:700;color:#e2e8f0;">' + d.label + ' · ' + (useP ? "보행" : "직진") + '</div>'
+          + '<div style="font-size:11px;color:' + col + ';font-weight:600;">' + (isGreen ? "초록" : "빨강") + '</div></div>'
+          + '<div style="font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;color:' + col + ';">' + sec + 's</div></div>';
+      }
+      box.innerHTML = html || '<div style="grid-column:1/-1;color:var(--text-dim);font-size:13px;text-align:center;padding:12px 0;">현재 표출 가능한 방향 신호 없음</div>';
+    }
+    function openLiveSheet(id) {
+      closePreview();
+      selectedLiveId = id;
+      const ix = (ulsanMap || []).find(x => x.crsrdId === id);
+      document.getElementById("lsTitle").textContent = ix ? ix.crsrdNm : ("교차로 " + id);
+      renderLiveSheetDirs(id);
+      document.getElementById("liveSheet").classList.add("open");
+    }
+    function closeLiveSheet() {
+      selectedLiveId = null;
+      document.getElementById("liveSheet").classList.remove("open");
+    }
+    document.getElementById("lsClose").addEventListener("click", closeLiveSheet);
+
+    async function loadUlsanMapOnce() {
+      if (ulsanMap) return ulsanMap;
+      try {
+        const r = await fetch("ulsan_intersections.json");
+        ulsanMap = await r.json();
+        return ulsanMap;
+      } catch (_) {
+        showToast("울산 교차로 목록을 불러오지 못했어요");
+        return null;
+      }
+    }
+    async function pollUlsanLive() {
+      if (!ulsanActive) return;
+      try {
+        const r = await fetch(SIGNAL_RELAY + "/live?stdgCd=3100000000");
+        const j = await r.json();
+        const items = j?.body?.items?.item || [];
+        const arr = Array.isArray(items) ? items : [items];
+        const next = {};
+        let dt = "";
+        for (const it of arr) {
+          if (it && it.crsrdId) { next[it.crsrdId] = it; if (it.regDt && it.regDt > dt) dt = it.regDt; }
+        }
+        ulsanLive = next;
+        ulsanFetchedAt = Date.now();
+        ulsanRegDt = dt;
+        updateUlsanTicks();
+      } catch (_) {
+        // silent retry next cycle
+      }
+    }
+    function setUlsanMode(on) {
+      const btn = document.getElementById("btnRegionToggle");
+      if (on === ulsanActive) return;
+      ulsanActive = on;
+      btn.textContent = on ? "평촌으로" : "울산 실시간";
+      btn.classList.toggle("active", on);
+      if (on) {
+        closePreview();
+        loadUlsanMapOnce().then(() => { renderUlsanOverlays(); pollUlsanLive(); });
+        clearInterval(ulsanPollTimer);
+        ulsanPollTimer = setInterval(pollUlsanLive, 10000);
+        showToast("울산 실시간 신호 399곳 연결됨 (10초 갱신)");
+      } else {
+        closeLiveSheet();
+        clearInterval(ulsanPollTimer);
+        ulsanPollTimer = null;
+        renderUlsanOverlays();
+      }
+    }
+    document.getElementById("btnRegionToggle").addEventListener("click", () => {
+      if (!ulsanActive) {
+        map.setCenter(new kakao.maps.LatLng(ULSAN_CENTER.lat, ULSAN_CENTER.lng));
+        map.setLevel(4);
+        setUlsanMode(true);
+      } else {
+        map.setCenter(new kakao.maps.LatLng(HOME.lat, HOME.lng));
+        map.setLevel(3);
+        setUlsanMode(false);
+      }
+    });
+    kakao.maps.event.addListener(map, "idle", () => {
+      const c = map.getCenter();
+      const inU = isInUlsan(c.getLat(), c.getLng());
+      if (inU && !ulsanActive) setUlsanMode(true);
+      else if (!inU && ulsanActive) setUlsanMode(false);
+      if (ulsanActive) renderUlsanOverlays();
+    });
+    setInterval(updateUlsanTicks, 1000);
   }
 
   if (window.kakao && window.kakao.maps) {
