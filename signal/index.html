@@ -1370,11 +1370,6 @@
       center: new kakao.maps.LatLng(HOME.lat, HOME.lng),
       level: 3
     });
-    const h = document.createElement("div"); h.className = "home-dot";
-    new kakao.maps.CustomOverlay({
-      position: new kakao.maps.LatLng(HOME.lat, HOME.lng),
-      content: h, xAnchor: 0.5, yAnchor: 0.5, zIndex: 1
-    }).setMap(map);
 
     kakao.maps.event.addListener(map, "click", (mouseEvent) => {
       const ll = mouseEvent.latLng;
