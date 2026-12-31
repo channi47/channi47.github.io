@@ -1846,18 +1846,17 @@
           const useP = pStts && pMs != null && !Number.isNaN(Number(pMs)) && Number(pMs) > 0;
           if (!useP) continue;
           const isGreen = String(pStts).toLowerCase().includes("allowed") || String(pStts).toLowerCase().includes("green");
-          out.push({ d, primaryType: "ped", kind: "보행", isGreen, rawMs: Number(pMs) });
+          out.push({ d, primaryType: "ped", kind: "보행", isGreen, rawMs: Number(pMs), st: null, lt: null });
         } else {
           const sStts = item[d.k + "StsgSttsNm"], sMs = item[d.k + "StsgRmndCs"];
           const lStts = item[d.k + "LtsgSttsNm"], lMs = item[d.k + "LtsgRmndCs"];
           const useS = sStts && sMs != null && !Number.isNaN(Number(sMs)) && Number(sMs) > 0;
           const useL = lStts && lMs != null && !Number.isNaN(Number(lMs)) && Number(lMs) > 0;
           if (!useS && !useL) continue;
-          const stts = useS ? sStts : lStts;
-          const rawMs = Number(useS ? sMs : lMs);
-          const kind = useS ? "직진" : "좌회전";
-          const isGreen = String(stts).toLowerCase().includes("allowed") || String(stts).toLowerCase().includes("green");
-          out.push({ d, primaryType: "car", kind, isGreen, rawMs });
+          const st = useS ? { isGreen: String(sStts).toLowerCase().includes("allowed") || String(sStts).toLowerCase().includes("green"), rawMs: Number(sMs) } : null;
+          const lt = useL ? { isGreen: String(lStts).toLowerCase().includes("allowed") || String(lStts).toLowerCase().includes("green"), rawMs: Number(lMs) } : null;
+          const isGreen = st ? st.isGreen : lt.isGreen;
+          out.push({ d, primaryType: "car", kind: useS ? "직진" : "좌회전", isGreen, rawMs: st ? st.rawMs : lt.rawMs, st, lt });
         }
       }
       return out;
@@ -1983,10 +1982,23 @@
             const s = entry.stripes[dk];
             s.base.setOptions({ strokeWeight: isPed ? 9 : 8, strokeColor: isPed ? col : "#0f172a" });
             s.dash.setOptions({ strokeWeight: isPed ? 5.5 : 4.5, strokeColor: innerCol, strokeStyle: isPed ? "shortdash" : "solid" });
-            s.lblEl.style.borderRadius = isPed ? "999px" : "5px";
+            s.lblEl.style.borderRadius = isPed ? "999px" : "6px";
             s.lblEl.style.borderColor = borderCol;
-            s.lblEl.style.color = badgeCol;
-            s.lblEl.textContent = sec + "s";
+            if (isPed) {
+              s.lblEl.style.color = badgeCol;
+              s.lblEl.textContent = sec + "s";
+            } else {
+              const parts = [];
+              if (sig.st) {
+                const c = sig.st.isGreen ? "#2be36d" : "#ff4d42";
+                parts.push('<span style="color:' + c + ';">↑' + liveRemainingSec(sig.st.rawMs) + '</span>');
+              }
+              if (sig.lt) {
+                const c = sig.lt.isGreen ? "#2be36d" : "#ff4d42";
+                parts.push('<span style="color:' + c + ';">←' + liveRemainingSec(sig.lt.rawMs) + '</span>');
+              }
+              s.lblEl.innerHTML = parts.join('<span style="color:#475569;margin:0 2px;">·</span>');
+            }
             s.base.setMap(map);
             s.dash.setMap(map);
             s.lbl.setMap(map);
@@ -1999,7 +2011,9 @@
               const col = picked.isGreen ? "#2be36d" : "#ff4d42";
               entry.el.style.borderRadius = picked.isPed ? "999px" : "6px";
               entry.el.style.borderColor = picked.isPed ? col : "#38bdf8";
-              entry.el.innerHTML = '<span style="color:' + col + ';">' + sec + 's</span>';
+              entry.el.innerHTML = picked.isPed
+                ? '<span style="color:' + col + ';">' + sec + 's</span>'
+                : '<span style="color:' + col + ';">' + (picked.kind === "좌회전" ? "←" : "↑") + sec + '</span>';
             }
           }
           for (const dk of Object.keys(entry.stripes)) {
@@ -2027,7 +2041,9 @@
             const col = picked.isGreen ? "#2be36d" : "#ff4d42";
             entry.el.style.borderRadius = picked.isPed ? "999px" : "6px";
             entry.el.style.borderColor = picked.isPed ? col : "#38bdf8";
-            entry.el.innerHTML = '<span style="color:' + col + ';">' + sec + 's</span>';
+            entry.el.innerHTML = picked.isPed
+              ? '<span style="color:' + col + ';">' + sec + 's</span>'
+              : '<span style="color:' + col + ';">' + (picked.kind === "좌회전" ? "←" : "↑") + sec + '</span>';
           }
         }
       }
