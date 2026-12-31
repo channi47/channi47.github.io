@@ -129,29 +129,41 @@
     user-select: none;
   }
   .cw-dot-sig {
-    width: 17px; height: 17px; border-radius: 50%;
-    background: #1b222a; border: 2.5px solid #fee500;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+    width: 13px; height: 13px; border-radius: 50%;
+    background: #141920; border: 2px solid #fee500;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.48);
+    transition: transform 0.14s ease;
   }
-  .cw-hit.selected .cw-dot-sig,
+  .cw-hit.selected .cw-dot-sig {
+    transform: scale(1.35);
+    background: #fee500;
+    box-shadow: 0 0 0 4px rgba(254,229,0,0.4), 0 4px 12px rgba(0,0,0,0.6);
+  }
   .cw-hit.selected .cw-marker-pill {
-    box-shadow: 0 0 0 3px #fee500, 0 5px 14px rgba(0,0,0,0.65);
+    box-shadow: 0 0 0 3px #fee500, 0 6px 16px rgba(0,0,0,0.68);
   }
   .cw-marker-pill {
-    display: inline-flex; align-items: center; gap: 4px;
-    padding: 3px 8px; border-radius: 999px;
+    position: relative;
+    display: inline-flex; align-items: center; gap: 3px;
+    padding: 2px 7px; border-radius: 999px;
     font-family: 'SF Mono', Menlo, Consolas, monospace;
-    font-size: 12px; font-weight: 800; white-space: nowrap;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+    font-size: 11px; font-weight: 800; white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.52);
   }
+  .cw-marker-pill::after {
+    content: ""; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%);
+    border-left: 4px solid transparent; border-right: 4px solid transparent;
+  }
+  .cw-marker-pill.green::after { border-top: 5px solid #2be36d; }
+  .cw-marker-pill.red::after { border-top: 5px solid #ff4d42; }
   .cw-marker-pill.green { background: #0c2416; color: #bfffd5; border: 1.5px solid #2be36d; }
   .cw-marker-pill.red { background: #2b100e; color: #ffd0cc; border: 1.5px solid #ff4d42; }
-  .cw-marker-pill.sample { opacity: 0.94; border-style: dashed; }
+  .cw-marker-pill.sample { opacity: 0.94; }
   .cw-marker-pill.soon { animation: blink 0.9s steps(2, start) infinite; }
-  .cw-marker-pill .lamp { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-  .cw-marker-pill.green .lamp { background: #2be36d; box-shadow: 0 0 7px var(--green-glow); }
-  .cw-marker-pill.red .lamp { background: #ff4d42; box-shadow: 0 0 7px var(--red-glow); }
-  .cw-marker-pill .tag { font-size: 9px; font-weight: 700; opacity: 0.85; font-family: 'Pretendard', sans-serif; }
+  .cw-marker-pill .lamp { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .cw-marker-pill.green .lamp { background: #2be36d; box-shadow: 0 0 6px var(--green-glow); }
+  .cw-marker-pill.red .lamp { background: #ff4d42; box-shadow: 0 0 6px var(--red-glow); }
+  .cw-marker-pill .tag { font-size: 9px; font-weight: 700; opacity: 0.8; font-family: 'Pretendard', sans-serif; }
   .home-dot {
     width: 12px; height: 12px; border-radius: 50%;
     background: #f5b942; border: 2px solid #111;
@@ -472,7 +484,7 @@
   const posKey = id => "pc_sig_pos_" + id;
 
   const FEATURED_IDS = new Set([
-    "2024120380", "2024122423", "2024121964", "2024121962", "2024122141", "2024122381"
+    "2024120380", "2024122423", "2024121964", "2024122381", "2024122141", "2024122382"
   ]);
 
   let map = null;
@@ -612,12 +624,12 @@
       const isSel = cw.id === selectedId;
       const path = zebraPath(cw);
       const zebraBg = new kakao.maps.Polyline({
-        path, strokeWeight: isSel ? 9 : 7, strokeColor: isSel ? "#fee500" : "#1a2028",
-        strokeOpacity: 0.9, strokeStyle: "solid", zIndex: 2
+        path, strokeWeight: isSel ? 11 : 8, strokeColor: isSel ? "#fee500" : "#11161d",
+        strokeOpacity: 0.92, strokeStyle: "solid", zIndex: 2
       });
       const zebraDash = new kakao.maps.Polyline({
-        path, strokeWeight: isSel ? 5 : 4, strokeColor: "#ffffff",
-        strokeOpacity: 0.96, strokeStyle: "shortdash", zIndex: 3
+        path, strokeWeight: isSel ? 6 : 5, strokeColor: "#ffffff",
+        strokeOpacity: 0.98, strokeStyle: "shortdash", zIndex: 3
       });
       zebraBg.setMap(map);
       zebraDash.setMap(map);
@@ -628,7 +640,7 @@
       const pin = new kakao.maps.CustomOverlay({
         position: new kakao.maps.LatLng(p.lat, p.lng),
         content: wrap,
-        xAnchor: 0.5, yAnchor: 0.5,
+        xAnchor: 0.5, yAnchor: wantPill ? 1.55 : 0.5,
         zIndex: wantPill ? 10 : 5
       });
       pin.setMap(map);
@@ -864,7 +876,7 @@
   function initMap() {
     map = new kakao.maps.Map(document.getElementById("map"), {
       center: new kakao.maps.LatLng(HOME.lat, HOME.lng),
-      level: 3
+      level: 2
     });
     const h = document.createElement("div"); h.className = "home-dot";
     new kakao.maps.CustomOverlay({
