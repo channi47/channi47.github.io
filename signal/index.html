@@ -114,6 +114,26 @@
 
   /* Bottom Bar moved above */
 
+  .draw-banner {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    top: max(58px, calc(env(safe-area-inset-top) + 52px));
+    background: rgba(15, 19, 24, 0.95); border: 1.5px solid #fee500;
+    color: #fff; font-size: 12px; font-weight: 700;
+    padding: 8px 10px 8px 14px; border-radius: 999px;
+    display: none; align-items: center; gap: 10px; z-index: 45;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45); white-space: nowrap;
+  }
+  .draw-banner.show { display: flex; }
+  .draw-cancel {
+    border: 0; background: #2c3540; color: #ffd0cc;
+    font-family: inherit; font-size: 11px; font-weight: 700;
+    padding: 4px 10px; border-radius: 999px; cursor: pointer;
+  }
+  .draw-dot {
+    width: 14px; height: 14px; border-radius: 50%;
+    background: #fee500; border: 3px solid #111;
+    box-shadow: 0 0 0 4px rgba(254,229,0,0.35);
+  }
   .map-toast {
     position: absolute; left: 50%; top: max(84px, calc(env(safe-area-inset-top) + 72px));
     transform: translateX(-50%);
@@ -393,6 +413,11 @@
     <button id="btnGps" class="fab gps" type="button" title="내 위치">◎</button>
   </div>
 
+  <div id="drawBanner" class="draw-banner">
+    <span id="drawMsg">1) 횡단보도 시작점을 탭하세요</span>
+    <button id="drawCancel" class="draw-cancel" type="button">취소</button>
+  </div>
+
   <div id="mapToast" class="map-toast"></div>
 
   <div id="mapBottom" class="map-bottom">
@@ -448,18 +473,19 @@
     </div>
   </div>
 
-  <!-- Add Crosswalk Modal -->
+  <!-- Add Crosswalk Modal (after 2-point draw) -->
   <div id="addSheet" class="sheet-bg">
     <div class="sheet">
-      <h3>새 신호등 추가 (현재 지도 중심)</h3>
+      <h3>새 횡단보도 저장</h3>
+      <div id="drawnSummary" style="font-size:12px;color:var(--green);font-weight:700;"></div>
       <input id="newName" type="text" placeholder="이름 (예: 평촌역 2번출구 앞)">
       <div class="dur-grid">
-        <input id="newRed" type="number" min="10" max="300" value="90" placeholder="빨강 초">
-        <input id="newGreen" type="number" min="5" max="180" value="30" placeholder="초록 초">
+        <input id="newRed" type="number" min="10" max="300" value="80" placeholder="빨강 초">
+        <input id="newGreen" type="number" min="5" max="180" value="25" placeholder="초록 초">
       </div>
       <div class="row">
         <button id="cancelAdd" class="btn" type="button">취소</button>
-        <button id="saveAdd" class="btn primary" type="button">추가</button>
+        <button id="saveAdd" class="btn primary" type="button">저장</button>
       </div>
     </div>
   </div>
@@ -580,6 +606,10 @@
   let selectedId = null;
   let moveModeId = null;
   let onlyIntersections = false;
+  let drawMode = null; // null | 'add' | 'move'
+  let drawPts = [];
+  let drawTmpOverlays = [];
+  let pendingDrawn = null;
   let recState = { step: 0, tRedStart: 0, tGreenStart: 0 };
 
   function showToast(msg) {
@@ -602,12 +632,43 @@
   function getCwLatLng(cw) {
     try {
       const p = JSON.parse(localStorage.getItem(posKey(cw.id)) || "null");
-      if (p && typeof p.lat === "number" && typeof p.lon === "number") return { lat: p.lat, lng: p.lon };
+      if (p && typeof p.lat === "number" && typeof p.lon === "number") return { lat: p.lat, lng: p.lon, p1: p.p1, p2: p.p2, lengthNum: p.lengthNum, angle: p.angle };
     } catch {}
-    return { lat: cw.lat, lng: cw.lon };
+    return { lat: cw.lat, lng: cw.lon, p1: cw.p1, p2: cw.p2, lengthNum: cw.lengthNum, angle: cw.angle };
   }
-  function setCwLatLng(id, lat, lng) {
-    localStorage.setItem(posKey(id), JSON.stringify({ lat: Number(lat.toFixed(6)), lon: Number(lng.toFixed(6)) }));
+  function setCwGeometry(id, p1, p2) {
+    const cLat = (p1.lat + p2.lat) / 2;
+    const cLng = (p1.lng + p2.lng) / 2;
+    const dx = (p2.lng - p1.lng) * 88800;
+    const dy = -(p2.lat - p1.lat) * 111000;
+    const len = Math.max(4, Math.hypot(dx, dy));
+    const ang = ((Math.atan2(dy, dx) * 180) / Math.PI + 180) % 180;
+    localStorage.setItem(posKey(id), JSON.stringify({
+      lat: Number(cLat.toFixed(6)), lon: Number(cLng.toFixed(6)),
+      p1: { lat: Number(p1.lat.toFixed(6)), lng: Number(p1.lng.toFixed(6)) },
+      p2: { lat: Number(p2.lat.toFixed(6)), lng: Number(p2.lng.toFixed(6)) },
+      lengthNum: Number(len.toFixed(1)), angle: Number(ang.toFixed(1))
+    }));
+    return { lat: cLat, lng: cLng, p1, p2, lengthNum: Number(len.toFixed(1)), angle: Number(ang.toFixed(1)) };
+  }
+  function clearDrawTmp() {
+    drawTmpOverlays.forEach(o => o.setMap(null));
+    drawTmpOverlays = [];
+  }
+  function stopDrawMode() {
+    drawMode = null; drawPts = []; clearDrawTmp();
+    document.getElementById("drawBanner").classList.remove("show");
+    document.getElementById("mapBottom").style.display = "flex";
+  }
+  function startDrawMode(kind) {
+    drawMode = kind; drawPts = []; clearDrawTmp();
+    document.getElementById("previewSheet").classList.remove("open");
+    document.getElementById("mapControls").classList.remove("lifted");
+    document.getElementById("mapBottom").style.display = "none";
+    document.getElementById("drawMsg").textContent = kind === "move"
+      ? "1) 옮길 횡단보도의 시작점을 탭하세요"
+      : "1) 새 횡단보도 시작점(A)을 탭하세요";
+    document.getElementById("drawBanner").classList.add("show");
   }
   function loadCfg(cw) {
     try {
@@ -654,8 +715,14 @@
 
   function zebraPath(cw) {
     const p = getCwLatLng(cw);
-    const halfM = Math.max(5, Math.min(20, (cw.lengthNum || 14) / 2));
-    const rad = ((cw.angle || 0) * Math.PI) / 180;
+    if (p.p1 && p.p2) {
+      return [
+        new kakao.maps.LatLng(p.p1.lat, p.p1.lng),
+        new kakao.maps.LatLng(p.p2.lat, p.p2.lng)
+      ];
+    }
+    const halfM = Math.max(5, Math.min(20, (p.lengthNum || cw.lengthNum || 14) / 2));
+    const rad = (((p.angle !== undefined ? p.angle : cw.angle) || 0) * Math.PI) / 180;
     const dx = Math.cos(rad) * halfM;
     const dy = Math.sin(rad) * halfM;
     const dLat = -dy / 111000;
@@ -870,16 +937,17 @@
     updateUI();
   }
 
-  // Settings actions (inside ⚙ 설정 view -> return to map cleanly)
+  // Settings actions (inside ⚙ 설정 view -> 2-point redraw/move on map!)
   document.getElementById("psMove").addEventListener("click", () => {
     if (!selectedId) return;
     moveModeId = selectedId;
     document.getElementById("detailView").classList.remove("active");
     document.getElementById("mapView").classList.add("active");
-    document.getElementById("previewSheet").classList.remove("open");
-    document.getElementById("mapControls").classList.remove("lifted");
     if (map) setTimeout(() => map.relayout(), 60);
-    showToast("지도의 정확한 횡단보도 위치를 탭하세요!");
+    startDrawMode("move");
+  });
+  document.getElementById("drawCancel").addEventListener("click", () => {
+    moveModeId = null; stopDrawMode(); showToast("그리기를 취소했어요");
   });
   document.getElementById("psHide").addEventListener("click", () => {
     if (!selectedId) return;
@@ -974,26 +1042,33 @@
     document.getElementById("recBtn").className = "btn primary";
   });
 
-  // Add modal
+  // Add modal (2-point custom line drawing)
   const addSheet = document.getElementById("addSheet");
-  document.getElementById("btnOpenAdd").addEventListener("click", () => addSheet.classList.add("open"));
-  document.getElementById("cancelAdd").addEventListener("click", () => addSheet.classList.remove("open"));
+  document.getElementById("btnOpenAdd").addEventListener("click", () => startDrawMode("add"));
+  document.getElementById("cancelAdd").addEventListener("click", () => {
+    pendingDrawn = null; addSheet.classList.remove("open"); stopDrawMode();
+  });
   document.getElementById("saveAdd").addEventListener("click", () => {
-    const name = document.getElementById("newName").value.trim();
-    if (!name || !map) return;
-    const c = map.getCenter();
+    const name = document.getElementById("newName").value.trim() || "내 커스텀 횡단보도";
+    if (!pendingDrawn || !map) return;
+    const g = pendingDrawn;
     const cw = {
-      id: "custom_" + Date.now(), name, dong: "사용자 추가", hasSignal: true, angle: 0, lengthNum: 14,
-      lat: Number(c.getLat().toFixed(6)), lon: Number(c.getLng().toFixed(6)), dist: 0, length: "14m",
-      red: Math.max(10, Number(document.getElementById("newRed").value) || 90),
-      green: Math.max(5, Number(document.getElementById("newGreen").value) || 30), custom: true
+      id: "custom_" + Date.now(), name, dong: "직접 그림", hasSignal: true, isIntersection: true,
+      angle: g.angle, lengthNum: g.lengthNum, p1: g.p1, p2: g.p2,
+      lat: Number(g.lat.toFixed(6)), lon: Number(g.lng.toFixed(6)), dist: 0, length: g.lengthNum.toFixed(1) + "m",
+      red: Math.max(10, Number(document.getElementById("newRed").value) || 80),
+      green: Math.max(5, Number(document.getElementById("newGreen").value) || 25), custom: true
     };
     const list = loadCustom(); list.push(cw);
     localStorage.setItem(LS_CUSTOM, JSON.stringify(list));
-    allCrosswalks.push(cw); rebuildOverlays();
+    allCrosswalks.push(cw);
+    pendingDrawn = null;
     document.getElementById("newName").value = "";
     addSheet.classList.remove("open");
+    stopDrawMode();
+    rebuildOverlays();
     openPreview(cw.id);
+    showToast("커스텀 횡단보도를 저장했어요!");
   });
 
   // Boot Kakao Map
@@ -1009,12 +1084,38 @@
     }).setMap(map);
 
     kakao.maps.event.addListener(map, "click", (mouseEvent) => {
-      if (moveModeId) {
-        const ll = mouseEvent.latLng;
-        setCwLatLng(moveModeId, ll.getLat(), ll.getLng());
-        const id = moveModeId; moveModeId = null;
-        rebuildOverlays(); openPreview(id);
-        showToast("위치를 저장했어요!");
+      const ll = mouseEvent.latLng;
+      if (drawMode) {
+        const pt = { lat: ll.getLat(), lng: ll.getLng() };
+        drawPts.push(pt);
+        const dotEl = document.createElement("div"); dotEl.className = "draw-dot";
+        const dotOv = new kakao.maps.CustomOverlay({ position: ll, content: dotEl, xAnchor: 0.5, yAnchor: 0.5, zIndex: 30 });
+        dotOv.setMap(map); drawTmpOverlays.push(dotOv);
+
+        if (drawPts.length === 1) {
+          document.getElementById("drawMsg").textContent = "2) 반대편 끝점(B)을 탭해 점선으로 이어 주세요";
+        } else {
+          const line = new kakao.maps.Polyline({
+            path: [new kakao.maps.LatLng(drawPts[0].lat, drawPts[0].lng), new kakao.maps.LatLng(drawPts[1].lat, drawPts[1].lng)],
+            strokeWeight: 7, strokeColor: "#fee500", strokeOpacity: 0.95, strokeStyle: "shortdash", zIndex: 25
+          });
+          line.setMap(map); drawTmpOverlays.push(line);
+
+          if (drawMode === "move" && moveModeId) {
+            setCwGeometry(moveModeId, drawPts[0], drawPts[1]);
+            const id = moveModeId; moveModeId = null;
+            stopDrawMode(); rebuildOverlays(); openPreview(id);
+            showToast("위치와 방향을 새로 맞췄어요!");
+          } else {
+            const p1 = drawPts[0], p2 = drawPts[1];
+            const dx = (p2.lng - p1.lng) * 88800, dy = -(p2.lat - p1.lat) * 111000;
+            const len = Math.max(4, Math.hypot(dx, dy));
+            const ang = ((Math.atan2(dy, dx) * 180) / Math.PI + 180) % 180;
+            pendingDrawn = { lat: (p1.lat + p2.lat)/2, lng: (p1.lng + p2.lng)/2, p1, p2, lengthNum: Number(len.toFixed(1)), angle: Number(ang.toFixed(1)) };
+            document.getElementById("drawnSummary").textContent = "✓ 자동 측정됨: 길이 " + pendingDrawn.lengthNum + "m · 각도 " + Math.round(pendingDrawn.angle) + "°";
+            addSheet.classList.add("open");
+          }
+        }
         return;
       }
       closePreview();
