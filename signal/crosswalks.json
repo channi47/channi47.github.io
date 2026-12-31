@@ -9,7 +9,12 @@
     "lon": 126.952714,
     "dist": 77,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 68.8,
+    "lengthNum": 9.8,
+    "widthNum": 6.5
   },
   {
     "id": "2024120380",
@@ -21,7 +26,12 @@
     "lon": 126.952549,
     "dist": 91,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 68.8,
+    "lengthNum": 16.7,
+    "widthNum": 11.7
   },
   {
     "id": "2024122423",
@@ -33,7 +43,12 @@
     "lon": 126.953883,
     "dist": 103,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 68.6,
+    "lengthNum": 17.1,
+    "widthNum": 11.3
   },
   {
     "id": "2024122424",
@@ -45,7 +60,12 @@
     "lon": 126.954151,
     "dist": 112,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 68.6,
+    "lengthNum": 14.1,
+    "widthNum": 7.8
   },
   {
     "id": "2024122425",
@@ -57,7 +77,12 @@
     "lon": 126.954705,
     "dist": 158,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 68.6,
+    "lengthNum": 10.8,
+    "widthNum": 6.7
   },
   {
     "id": "2024121965",
@@ -69,7 +94,12 @@
     "lon": 126.951554,
     "dist": 168,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 68.8,
+    "lengthNum": 19.0,
+    "widthNum": 13.9
   },
   {
     "id": "2024121964",
@@ -81,7 +111,12 @@
     "lon": 126.951393,
     "dist": 181,
     "red": 120,
-    "green": 38
+    "green": 38,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 156.1,
+    "lengthNum": 31.5,
+    "widthNum": 19.4
   },
   {
     "id": "2024121962",
@@ -93,7 +128,12 @@
     "lon": 126.951238,
     "dist": 196,
     "red": 120,
-    "green": 38
+    "green": 38,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 158.5,
+    "lengthNum": 30.8,
+    "widthNum": 20.1
   },
   {
     "id": "2024122418",
@@ -105,7 +145,12 @@
     "lon": 126.952348,
     "dist": 203,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 87.2,
+    "lengthNum": 8.1,
+    "widthNum": 4.6
   },
   {
     "id": "2024121963",
@@ -117,7 +162,12 @@
     "lon": 126.951079,
     "dist": 209,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 67.2,
+    "lengthNum": 19.4,
+    "widthNum": 14.8
   },
   {
     "id": "2024120163",
@@ -129,7 +179,12 @@
     "lon": 126.955483,
     "dist": 229,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 65.5,
+    "lengthNum": 8.1,
+    "widthNum": 5.7
   },
   {
     "id": "2024122419",
@@ -141,7 +196,12 @@
     "lon": 126.952455,
     "dist": 237,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 74.6,
+    "lengthNum": 7.5,
+    "widthNum": 5.3
   },
   {
     "id": "2024122381",
@@ -153,7 +213,12 @@
     "lon": 126.955543,
     "dist": 242,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 65.5,
+    "lengthNum": 18.1,
+    "widthNum": 14.1
   },
   {
     "id": "2024122420",
@@ -165,7 +230,12 @@
     "lon": 126.952372,
     "dist": 246,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 168.0,
+    "lengthNum": 6.5,
+    "widthNum": 5.4
   },
   {
     "id": "2024122138",
@@ -177,7 +247,12 @@
     "lon": 126.955211,
     "dist": 261,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 67.1,
+    "lengthNum": 10.9,
+    "widthNum": 6.9
   },
   {
     "id": "2024122429",
@@ -189,7 +264,12 @@
     "lon": 126.954947,
     "dist": 272,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 67.1,
+    "lengthNum": 7.4,
+    "widthNum": 5.5
   },
   {
     "id": "2024121966",
@@ -201,7 +281,12 @@
     "lon": 126.950394,
     "dist": 273,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 157.5,
+    "lengthNum": 7.1,
+    "widthNum": 4.9
   },
   {
     "id": "2024120692",
@@ -213,7 +298,12 @@
     "lon": 126.954826,
     "dist": 275,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 157.2,
+    "lengthNum": 14.1,
+    "widthNum": 8.3
   },
   {
     "id": "2024120693",
@@ -225,7 +315,12 @@
     "lon": 126.953313,
     "dist": 281,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 66.9,
+    "lengthNum": 10.8,
+    "widthNum": 6.3
   },
   {
     "id": "2024122421",
@@ -237,7 +332,12 @@
     "lon": 126.95224,
     "dist": 284,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 168.0,
+    "lengthNum": 13.2,
+    "widthNum": 7.2
   },
   {
     "id": "2024122422",
@@ -249,7 +349,12 @@
     "lon": 126.953638,
     "dist": 293,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 165.2,
+    "lengthNum": 10.6,
+    "widthNum": 8.2
   },
   {
     "id": "2024122141",
@@ -261,7 +366,12 @@
     "lon": 126.956786,
     "dist": 298,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "osm",
+    "angle": 156.8,
+    "lengthNum": 20.8,
+    "widthNum": 14.3
   },
   {
     "id": "2024122417",
@@ -273,7 +383,12 @@
     "lon": 126.950679,
     "dist": 298,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 82.5,
+    "lengthNum": 8.6,
+    "widthNum": 6.1
   },
   {
     "id": "2024121961",
@@ -285,7 +400,12 @@
     "lon": 126.952788,
     "dist": 300,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 156.2,
+    "lengthNum": 30.8,
+    "widthNum": 19.8
   },
   {
     "id": "2024121960",
@@ -297,7 +417,12 @@
     "lon": 126.953096,
     "dist": 302,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 66.9,
+    "lengthNum": 19.3,
+    "widthNum": 14.2
   },
   {
     "id": "2024122137",
@@ -309,7 +434,12 @@
     "lon": 126.956317,
     "dist": 305,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 66.3,
+    "lengthNum": 7.4,
+    "widthNum": 5.5
   },
   {
     "id": "2024121957",
@@ -321,7 +451,12 @@
     "lon": 126.956221,
     "dist": 307,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 66.3,
+    "lengthNum": 16.9,
+    "widthNum": 12.1
   },
   {
     "id": "2024121958",
@@ -333,7 +468,12 @@
     "lon": 126.952617,
     "dist": 327,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 66.7,
+    "lengthNum": 18.9,
+    "widthNum": 14.4
   },
   {
     "id": "2024121959",
@@ -345,7 +485,12 @@
     "lon": 126.952935,
     "dist": 327,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 156.2,
+    "lengthNum": 31.3,
+    "widthNum": 19.5
   },
   {
     "id": "2024122415",
@@ -357,7 +502,12 @@
     "lon": 126.950834,
     "dist": 330,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 168.1,
+    "lengthNum": 20.5,
+    "widthNum": 8.5
   },
   {
     "id": "2024122416",
@@ -369,7 +519,12 @@
     "lon": 126.950212,
     "dist": 334,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 85.0,
+    "lengthNum": 7.3,
+    "widthNum": 6.5
   },
   {
     "id": "2024122412",
@@ -381,7 +536,12 @@
     "lon": 126.952123,
     "dist": 338,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 166.4,
+    "lengthNum": 15.7,
+    "widthNum": 7.3
   },
   {
     "id": "2024122382",
@@ -393,7 +553,12 @@
     "lon": 126.956613,
     "dist": 344,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 64.2,
+    "lengthNum": 25.6,
+    "widthNum": 12.7
   },
   {
     "id": "2024122426",
@@ -405,7 +570,12 @@
     "lon": 126.95349,
     "dist": 345,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 166.7,
+    "lengthNum": 17.4,
+    "widthNum": 6.7
   },
   {
     "id": "2024122008",
@@ -417,7 +587,12 @@
     "lon": 126.954993,
     "dist": 350,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 167.5,
+    "lengthNum": 22.0,
+    "widthNum": 9.0
   },
   {
     "id": "2024122388",
@@ -429,7 +604,12 @@
     "lon": 126.956794,
     "dist": 353,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 3.8,
+    "lengthNum": 31.3,
+    "widthNum": 25.1
   },
   {
     "id": "2024122414",
@@ -441,7 +621,12 @@
     "lon": 126.950373,
     "dist": 355,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 157.6,
+    "lengthNum": 5.7,
+    "widthNum": 5.7
   },
   {
     "id": "2024120162",
@@ -453,7 +638,12 @@
     "lon": 126.955998,
     "dist": 357,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 68.1,
+    "lengthNum": 9.3,
+    "widthNum": 6.1
   },
   {
     "id": "2024121945",
@@ -465,7 +655,12 @@
     "lon": 126.957166,
     "dist": 362,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 66.3,
+    "lengthNum": 19.0,
+    "widthNum": 14.7
   },
   {
     "id": "2024121948",
@@ -477,7 +672,12 @@
     "lon": 126.957266,
     "dist": 362,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 156.8,
+    "lengthNum": 23.9,
+    "widthNum": 14.2
   },
   {
     "id": "2024122413",
@@ -489,7 +689,12 @@
     "lon": 126.950149,
     "dist": 369,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 157.6,
+    "lengthNum": 25.0,
+    "widthNum": 8.7
   },
   {
     "id": "2024122427",
@@ -501,7 +706,12 @@
     "lon": 126.954316,
     "dist": 370,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 76.7,
+    "lengthNum": 10.8,
+    "widthNum": 4.5
   },
   {
     "id": "2024122383",
@@ -513,7 +723,12 @@
     "lon": 126.956853,
     "dist": 376,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 4.5,
+    "lengthNum": 23.9,
+    "widthNum": 14.2
   },
   {
     "id": "2024122392",
@@ -525,7 +740,12 @@
     "lon": 126.955238,
     "dist": 376,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 77.6,
+    "lengthNum": 19.9,
+    "widthNum": 12.1
   },
   {
     "id": "2024122410",
@@ -537,7 +757,12 @@
     "lon": 126.950256,
     "dist": 377,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 84.9,
+    "lengthNum": 33.0,
+    "widthNum": 16.6
   },
   {
     "id": "2024122411",
@@ -549,7 +774,12 @@
     "lon": 126.950704,
     "dist": 377,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 165.6,
+    "lengthNum": 14.4,
+    "widthNum": 6.7
   },
   {
     "id": "2024121504",
@@ -561,7 +791,12 @@
     "lon": 126.94995,
     "dist": 380,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 159.2,
+    "lengthNum": 5.3,
+    "widthNum": 5.3
   },
   {
     "id": "2024121946",
@@ -573,7 +808,12 @@
     "lon": 126.957442,
     "dist": 387,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 156.0,
+    "lengthNum": 23.9,
+    "widthNum": 14.1
   },
   {
     "id": "2024122387",
@@ -585,7 +825,12 @@
     "lon": 126.957047,
     "dist": 387,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 63.6,
+    "lengthNum": 16.2,
+    "widthNum": 9.2
   },
   {
     "id": "2024121947",
@@ -597,7 +842,12 @@
     "lon": 126.957544,
     "dist": 388,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 66.8,
+    "lengthNum": 18.3,
+    "widthNum": 12.6
   },
   {
     "id": "2024122428",
@@ -609,7 +859,12 @@
     "lon": 126.954876,
     "dist": 394,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 168.0,
+    "lengthNum": 19.3,
+    "widthNum": 7.3
   },
   {
     "id": "2024122393",
@@ -621,7 +876,12 @@
     "lon": 126.95518,
     "dist": 395,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 77.0,
+    "lengthNum": 21.3,
+    "widthNum": 12.1
   },
   {
     "id": "2024120322",
@@ -633,7 +893,12 @@
     "lon": 126.94909,
     "dist": 396,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 66.4,
+    "lengthNum": 10.8,
+    "widthNum": 6.9
   },
   {
     "id": "2024122409",
@@ -645,7 +910,12 @@
     "lon": 126.950197,
     "dist": 397,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 154.7,
+    "lengthNum": 5.6,
+    "widthNum": 5.5
   },
   {
     "id": "2024121346",
@@ -657,7 +927,12 @@
     "lon": 126.949875,
     "dist": 399,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 71.9,
+    "lengthNum": 31.1,
+    "widthNum": 14.6
   },
   {
     "id": "2024121968",
@@ -669,7 +944,12 @@
     "lon": 126.951325,
     "dist": 402,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 66.7,
+    "lengthNum": 10.1,
+    "widthNum": 7.3
   },
   {
     "id": "2024122401",
@@ -681,7 +961,12 @@
     "lon": 126.955927,
     "dist": 406,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 167.7,
+    "lengthNum": 16.8,
+    "widthNum": 7.5
   },
   {
     "id": "2024122009",
@@ -693,7 +978,12 @@
     "lon": 126.949954,
     "dist": 407,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 178.1,
+    "lengthNum": 23.3,
+    "widthNum": 10.6
   },
   {
     "id": "2024121969",
@@ -705,7 +995,12 @@
     "lon": 126.951451,
     "dist": 414,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 155.2,
+    "lengthNum": 8.2,
+    "widthNum": 6.0
   },
   {
     "id": "2024120691",
@@ -717,7 +1012,12 @@
     "lon": 126.951268,
     "dist": 418,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 66.7,
+    "lengthNum": 16.8,
+    "widthNum": 12.0
   },
   {
     "id": "2024121347",
@@ -729,7 +1029,12 @@
     "lon": 126.949295,
     "dist": 418,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 70.1,
+    "lengthNum": 4.7,
+    "widthNum": 4.5
   },
   {
     "id": "2024121505",
@@ -741,7 +1046,12 @@
     "lon": 126.949776,
     "dist": 419,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 178.1,
+    "lengthNum": 5.4,
+    "widthNum": 5.2
   },
   {
     "id": "2024122406",
@@ -753,7 +1063,12 @@
     "lon": 126.956772,
     "dist": 424,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 68.6,
+    "lengthNum": 12.6,
+    "widthNum": 5.1
   },
   {
     "id": "2024122389",
@@ -765,7 +1080,12 @@
     "lon": 126.957651,
     "dist": 433,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 84.5,
+    "lengthNum": 11.3,
+    "widthNum": 4.3
   },
   {
     "id": "2024120033",
@@ -777,7 +1097,12 @@
     "lon": 126.957097,
     "dist": 438,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 71.4,
+    "lengthNum": 1.8,
+    "widthNum": 0.7
   },
   {
     "id": "2024121348",
@@ -789,7 +1114,12 @@
     "lon": 126.948911,
     "dist": 440,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 57.4,
+    "lengthNum": 16.5,
+    "widthNum": 11.6
   },
   {
     "id": "2024122140",
@@ -801,7 +1131,12 @@
     "lon": 126.957682,
     "dist": 446,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 68.5,
+    "lengthNum": 6.5,
+    "widthNum": 4.8
   },
   {
     "id": "2024122407",
@@ -813,7 +1148,12 @@
     "lon": 126.957091,
     "dist": 452,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 72.8,
+    "lengthNum": 11.9,
+    "widthNum": 3.6
   },
   {
     "id": "2024120694",
@@ -825,7 +1165,12 @@
     "lon": 126.953588,
     "dist": 458,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 156.2,
+    "lengthNum": 29.2,
+    "widthNum": 19.0
   },
   {
     "id": "2024122139",
@@ -837,7 +1182,12 @@
     "lon": 126.958463,
     "dist": 459,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 157.2,
+    "lengthNum": 9.8,
+    "widthNum": 6.5
   },
   {
     "id": "2024122391",
@@ -849,7 +1199,12 @@
     "lon": 126.956076,
     "dist": 461,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 165.9,
+    "lengthNum": 7.9,
+    "widthNum": 5.1
   },
   {
     "id": "2024121949",
@@ -861,7 +1216,12 @@
     "lon": 126.958533,
     "dist": 462,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 66.8,
+    "lengthNum": 17.4,
+    "widthNum": 11.8
   },
   {
     "id": "2024122402",
@@ -873,7 +1233,12 @@
     "lon": 126.956961,
     "dist": 476,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": true,
+    "signalSource": "size",
+    "angle": 5.4,
+    "lengthNum": 27.7,
+    "widthNum": 11.2
   },
   {
     "id": "2024121345",
@@ -885,7 +1250,12 @@
     "lon": 126.948022,
     "dist": 491,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 77.5,
+    "lengthNum": 7.2,
+    "widthNum": 6.3
   },
   {
     "id": "2024120324",
@@ -897,6 +1267,11 @@
     "lon": 126.948019,
     "dist": 499,
     "red": 90,
-    "green": 30
+    "green": 30,
+    "hasSignal": false,
+    "signalSource": "none",
+    "angle": 66.5,
+    "lengthNum": 6.5,
+    "widthNum": 4.8
   }
 ]

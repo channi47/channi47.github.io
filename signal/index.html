@@ -20,7 +20,6 @@
     --green: #2be36d;
     --green-dim: rgba(43, 227, 109, 0.18);
     --green-glow: rgba(43, 227, 109, 0.45);
-    --blue: #4e9af1;
     --amber: #f5b942;
     --accent: var(--red);
     --accent-dim: var(--red-dim);
@@ -36,13 +35,11 @@
   .view { display: none; width: 100%; height: 100%; }
   .view.active { display: flex; flex-direction: column; }
 
-  /* Map View */
   #mapView { position: relative; }
-  #map { flex: 1; width: 100%; height: 100%; background: #0d1116; z-index: 1; }
-
-  /* Subtle dim only when night mode is selected without VWorld key */
+  #map { flex: 1; width: 100%; height: 100%; background: #e8ecf0; z-index: 1; }
   .osm-dim .leaflet-tile-pane { filter: brightness(0.72) contrast(1.08) saturate(0.82); }
 
+  /* Top Bar */
   .map-topbar {
     position: absolute;
     top: max(12px, env(safe-area-inset-top));
@@ -52,25 +49,26 @@
   }
   .title-pill, .status-badge {
     pointer-events: auto;
-    background: rgba(15, 19, 24, 0.9);
+    background: rgba(15, 19, 24, 0.92);
     backdrop-filter: blur(10px);
     border: 1px solid var(--casing-edge);
     border-radius: 16px;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.38);
   }
-  .title-pill { padding: 8px 14px; }
-  .title-pill h1 { margin: 0; font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
+  .title-pill { padding: 8px 13px; }
+  .title-pill h1 { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -0.02em; }
   .title-pill p { margin: 2px 0 0; font-size: 11px; color: var(--text-dim); }
   .right-pills { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; }
   .status-badge {
-    padding: 6px 11px; font-size: 12px; font-weight: 700;
-    color: var(--amber); border-radius: 999px; white-space: nowrap; cursor: pointer;
+    padding: 5px 10px; font-size: 11px; font-weight: 700;
+    color: var(--amber); border-radius: 999px; white-space: nowrap;
   }
-  .status-badge.ok { color: var(--green); border-color: rgba(43,227,109,0.4); }
+  .status-badge.ok { color: var(--green); border-color: rgba(43,227,109,0.42); }
+  .status-badge.gray { color: #b8c2ce; border-color: #3a4350; }
 
   .layer-strip {
-    display: flex; gap: 4px; pointer-events: auto;
-    background: rgba(15, 19, 24, 0.9); border: 1px solid var(--casing-edge);
+    display: flex; gap: 3px; pointer-events: auto;
+    background: rgba(15, 19, 24, 0.92); border: 1px solid var(--casing-edge);
     padding: 3px; border-radius: 999px;
   }
   .layer-btn {
@@ -80,23 +78,27 @@
   }
   .layer-btn.active { background: #26303c; color: #fff; }
 
+  /* Right Controls */
   .map-controls {
     position: absolute; right: 12px;
     bottom: calc(84px + env(safe-area-inset-bottom));
     display: flex; flex-direction: column; gap: 8px; z-index: 500;
+    transition: bottom 0.22s ease;
   }
+  .map-controls.lifted { bottom: calc(272px + env(safe-area-inset-bottom)); }
   .fab {
-    width: 46px; height: 46px; border-radius: 14px;
+    width: 44px; height: 44px; border-radius: 14px;
     border: 1px solid var(--casing-edge);
     background: rgba(18, 22, 28, 0.92);
     backdrop-filter: blur(8px);
     color: var(--text); font-size: 18px; font-weight: 700;
     cursor: pointer; display: flex; align-items: center; justify-content: center;
-    box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+    box-shadow: 0 6px 18px rgba(0,0,0,0.36);
   }
   .fab:active { transform: scale(0.93); }
   .fab.gps { background: rgba(19, 36, 56, 0.94); border-color: rgba(78,154,241,0.5); color: #9ecbff; }
 
+  /* Bottom Bar */
   .map-bottom {
     position: absolute; left: 12px; right: 12px;
     bottom: calc(14px + env(safe-area-inset-bottom));
@@ -107,46 +109,150 @@
     border-radius: 14px; border: 1px solid var(--casing-edge);
     background: rgba(18, 22, 28, 0.94); backdrop-filter: blur(8px);
     color: var(--text); font-family: inherit; font-size: 13px; font-weight: 700;
-    cursor: pointer; text-decoration: none;
-    display: inline-flex; align-items: center; justify-content: center;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.38);
   }
   .bottom-btn.accent { background: #184228; border-color: rgba(43,227,109,0.45); color: #c7ffd9; }
 
   .map-toast {
-    position: absolute; left: 50%; bottom: calc(70px + env(safe-area-inset-bottom));
+    position: absolute; left: 50%; top: max(84px, calc(env(safe-area-inset-top) + 72px));
     transform: translateX(-50%);
     background: rgba(15, 19, 24, 0.95); border: 1px solid var(--casing-edge);
     color: #fff; font-size: 12px; font-weight: 600;
-    padding: 8px 14px; border-radius: 999px; z-index: 600;
-    opacity: 0; pointer-events: none; white-space: nowrap; max-width: 92vw;
-    overflow: hidden; text-overflow: ellipsis; transition: opacity 0.2s;
+    padding: 7px 14px; border-radius: 999px; z-index: 650;
+    opacity: 0; pointer-events: none; white-space: nowrap; transition: opacity 0.2s;
   }
   .map-toast.show { opacity: 1; }
 
-  /* Custom Leaflet Signal Pins */
-  .cw-marker-dot {
-    width: 14px; height: 14px; border-radius: 50%;
-    background: #5b6676; border: 2px solid #0e1114;
-    box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+  /* Zebra Crosswalk Strip Marker on Map */
+  .zebra-bar {
+    position: relative;
+    height: 8px;
+    border-radius: 2px;
+    border: 1.5px solid rgba(17, 22, 28, 0.72);
+    background: repeating-linear-gradient(
+      90deg,
+      rgba(255,255,255,0.96) 0px,
+      rgba(255,255,255,0.96) 4px,
+      rgba(42,48,56,0.88) 4px,
+      rgba(42,48,56,0.88) 7px
+    );
+    box-shadow: 0 1px 5px rgba(0,0,0,0.45);
+    transform-origin: center center;
+    pointer-events: none;
   }
-  .cw-marker-dot.named { width: 16px; height: 16px; background: #9aa8b8; }
+  .zebra-bar.selected {
+    border-color: #f5b942;
+    box-shadow: 0 0 0 2px rgba(245,185,66,0.55), 0 2px 8px rgba(0,0,0,0.6);
+  }
+
+  /* Crosswalk Pins */
+  .cw-hit {
+    display: flex; align-items: center; justify-content: center;
+    transform: translate(-50%, -50%);
+    cursor: pointer;
+  }
+  .cw-dot-nosig {
+    width: 14px; height: 14px; border-radius: 50%;
+    background: rgba(245, 248, 252, 0.94);
+    border: 2.5px solid #495462;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+  }
+  .cw-dot-sig {
+    width: 16px; height: 16px; border-radius: 50%;
+    background: #1b222a; border: 2px solid #f5b942;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+  }
+  .cw-hit.selected .cw-dot-nosig,
+  .cw-hit.selected .cw-dot-sig,
+  .cw-hit.selected .cw-marker-pill {
+    box-shadow: 0 0 0 3px #f5b942, 0 5px 14px rgba(0,0,0,0.65);
+  }
+
   .cw-marker-pill {
-    display: inline-flex; align-items: center; gap: 5px;
-    padding: 4px 8px; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3px 8px; border-radius: 999px;
     font-family: 'SF Mono', Menlo, Consolas, monospace;
     font-size: 12px; font-weight: 800; white-space: nowrap;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.55);
-    transform: translate(-50%, -50%);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.5);
   }
   .cw-marker-pill.green { background: #0c2416; color: #bfffd5; border: 1.5px solid #2be36d; }
   .cw-marker-pill.red { background: #2b100e; color: #ffd0cc; border: 1.5px solid #ff4d42; }
-  .cw-marker-pill.sample { opacity: 0.88; border-style: dashed; }
+  .cw-marker-pill.sample { opacity: 0.92; border-style: dashed; }
   .cw-marker-pill.soon { animation: blink 0.9s steps(2, start) infinite; }
   .cw-marker-pill .lamp { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-  .cw-marker-pill.green .lamp { background: #2be36d; box-shadow: 0 0 8px var(--green-glow); }
-  .cw-marker-pill.red .lamp { background: #ff4d42; box-shadow: 0 0 8px var(--red-glow); }
-  .cw-marker-pill .tag { font-size: 9px; font-weight: 700; opacity: 0.82; margin-left: 1px; font-family: 'Pretendard', sans-serif; }
+  .cw-marker-pill.green .lamp { background: #2be36d; box-shadow: 0 0 7px var(--green-glow); }
+  .cw-marker-pill.red .lamp { background: #ff4d42; box-shadow: 0 0 7px var(--red-glow); }
+  .cw-marker-pill .tag { font-size: 9px; font-weight: 700; opacity: 0.85; font-family: 'Pretendard', sans-serif; }
+
+  /* Preview Bottom Sheet */
+  .preview-sheet {
+    position: absolute;
+    left: 10px; right: 10px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    background: rgba(19, 24, 30, 0.97);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--casing-edge);
+    border-radius: 22px;
+    padding: 12px 15px 15px;
+    z-index: 600;
+    box-shadow: 0 -8px 32px rgba(0,0,0,0.55);
+    transform: translateY(130%);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.22s ease, opacity 0.2s ease;
+  }
+  .preview-sheet.open {
+    transform: translateY(0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .sheet-grab {
+    width: 36px; height: 4px; border-radius: 99px;
+    background: #3a4350; margin: 0 auto 10px;
+  }
+  .ps-head {
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+  }
+  .ps-title { font-size: 16px; font-weight: 800; line-height: 1.25; }
+  .ps-meta { font-size: 12px; color: var(--text-dim); margin-top: 3px; }
+  .ps-toggle-sig {
+    flex-shrink: 0; min-height: 34px; padding: 0 10px;
+    border-radius: 999px; border: 1px solid #3a4554;
+    background: #222a34; color: #fff;
+    font-family: inherit; font-size: 11px; font-weight: 700; cursor: pointer;
+    white-space: nowrap;
+  }
+  .ps-toggle-sig.on { background: #163b25; border-color: rgba(43,227,109,0.5); color: #bffed5; }
+
+  .ps-signal-row {
+    margin-top: 12px;
+    background: #0b0e12;
+    border: 1px solid #262e38;
+    border-radius: 14px;
+    padding: 10px 12px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .ps-timer {
+    display: flex; align-items: center; gap: 9px;
+  }
+  .ps-lamp { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }
+  .ps-lamp.green { background: var(--green); box-shadow: 0 0 10px var(--green-glow); }
+  .ps-lamp.red { background: var(--red); box-shadow: 0 0 10px var(--red-glow); }
+  .ps-time-num {
+    font-family: 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 24px; font-weight: 800; line-height: 1;
+  }
+  .ps-time-sub { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+  .ps-quick-sync { display: flex; gap: 6px; }
+  .ps-qbtn {
+    min-height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid;
+    font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .ps-qbtn.green { background: #102a1a; border-color: rgba(43,227,109,0.45); color: #b7ffcf; }
+  .ps-qbtn.red { background: #2c1312; border-color: rgba(255,77,66,0.45); color: #ffc5c0; }
+
+  .ps-actions { display: flex; gap: 8px; margin-top: 10px; }
 
   .leaflet-control-attribution {
     background: rgba(11, 14, 18, 0.72) !important;
@@ -154,7 +260,7 @@
   }
   .leaflet-control-attribution a { color: #b7c4d4 !important; }
 
-  /* Sheet Modal */
+  /* Generic Modal Sheet */
   .sheet-bg {
     position: absolute; inset: 0; background: rgba(0,0,0,0.58);
     display: none; align-items: flex-end; justify-content: center;
@@ -183,10 +289,9 @@
   }
   .btn.primary { background: #184228; border-color: rgba(43,227,109,0.48); color: #c7ffd9; }
   .btn.warn { background: #3b2c13; border-color: rgba(245,185,66,0.48); color: #ffe3a3; }
-  .btn.kakao { background: #fee500; border-color: #fee500; color: #191919; }
   .btn.small { flex: 0 0 auto; min-width: 44px; padding: 0 10px; }
 
-  /* Detail View */
+  /* Full-Screen Detail View */
   #detailView {
     overflow-y: auto; -webkit-overflow-scrolling: touch;
     background: #0e1114; padding: 14px 16px calc(28px + env(safe-area-inset-bottom));
@@ -227,7 +332,7 @@
     background: var(--casing); border: 1px solid var(--casing-edge);
     border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px;
   }
-  .panel h2 { margin: 0; font-size: 15px; display: flex; justify-content: space-between; }
+  .panel h2 { margin: 0; font-size: 15px; display: flex; justify-content: space-between; align-items: center; }
   .hint { margin: 0; font-size: 13px; color: var(--text-dim); line-height: 1.5; }
   .sync-btn {
     flex: 1; min-height: 54px; border-radius: 16px; border: 1px solid;
@@ -252,10 +357,10 @@
   <div class="map-topbar">
     <div class="title-pill">
       <h1>평촌 신호등 · 학의로</h1>
-      <p id="mapSubtitle">안양시 실제 횡단보도 75곳 · 핀을 눌러 크게 보기</p>
+      <p id="mapSubtitle">횡단보도 방향·신호 구분 · 탭하면 요약</p>
     </div>
     <div class="right-pills">
-      <div id="countBadge" class="status-badge">보정 0/75</div>
+      <div id="countBadge" class="status-badge">보정 0</div>
       <div class="layer-strip">
         <button class="layer-btn active" data-layer="Base" type="button">일반</button>
         <button class="layer-btn" data-layer="Satellite" type="button">위성</button>
@@ -266,7 +371,7 @@
 
   <div id="map"></div>
 
-  <div class="map-controls">
+  <div id="mapControls" class="map-controls">
     <button id="btnKey" class="fab" type="button" title="브이월드 키 설정">⚙</button>
     <button id="btnHome" class="fab" type="button" title="한가람한양 중심">⌂</button>
     <button id="btnGps" class="fab gps" type="button" title="내 위치">◎</button>
@@ -274,9 +379,44 @@
 
   <div id="mapToast" class="map-toast"></div>
 
-  <div class="map-bottom">
+  <div id="mapBottom" class="map-bottom">
     <button id="btnOpenAdd" class="bottom-btn" type="button">+ 건널목 추가</button>
-    <button id="btnToggleAll" class="bottom-btn accent" type="button">실시간 신호만 보기</button>
+    <button id="btnToggleFilter" class="bottom-btn accent" type="button">신호등만 보기</button>
+  </div>
+
+  <!-- Tap Preview Bottom Sheet -->
+  <div id="previewSheet" class="preview-sheet" role="dialog" aria-label="선택한 횡단보도 요약">
+    <div class="sheet-grab"></div>
+    <div class="ps-head">
+      <div>
+        <div id="psTitle" class="ps-title">학의로 · 관악대로 진입</div>
+        <div id="psMeta" class="ps-meta">부림동 · 길이 16.7m · 91m</div>
+      </div>
+      <button id="psToggleSig" class="ps-toggle-sig on" type="button">🚦 신호등 있음</button>
+    </div>
+
+    <div id="psSignalBox" class="ps-signal-row">
+      <div class="ps-timer">
+        <span id="psLamp" class="ps-lamp red"></span>
+        <div>
+          <div id="psTimeNum" class="ps-time-num">0:00</div>
+          <div id="psTimeSub" class="ps-time-sub">예시 주기 · 초록까지</div>
+        </div>
+      </div>
+      <div class="ps-quick-sync">
+        <button id="psSyncGreen" class="ps-qbtn green" type="button">초록</button>
+        <button id="psSyncRed" class="ps-qbtn red" type="button">빨강</button>
+      </div>
+    </div>
+
+    <div id="psNoSigBox" class="ps-signal-row" style="display:none;">
+      <div style="font-size:13px;color:var(--text-dim);">신호등이 없는 일반 횡단보도로 표시됨 · 실제 신호등이 있으면 위 버튼을 눌러 켜 주세요.</div>
+    </div>
+
+    <div class="ps-actions">
+      <button id="psClose" class="btn small" type="button" style="flex:0 0 auto;padding:0 14px;">닫기</button>
+      <button id="psOpenDetail" class="btn primary" type="button">자세히 보기 (큰 화면)</button>
+    </div>
   </div>
 
   <!-- VWorld Key Modal -->
@@ -284,9 +424,8 @@
     <div class="sheet">
       <h3>국토부 브이월드(VWorld) API 키</h3>
       <p>
-        무료 키를 입력하면 이 브라우저에 저장되고, 국토부 브이월드 야간·일반·위성 지도로 바로 바뀌어요.
+        무료 키를 입력하면 이 브라우저에 저장되고, 브이월드 야간·일반·위성 지도로 바뀌어요.
         도메인 등록 주소는 <b>https://channi47.github.io</b> 로 넣으시면 됩니다.
-        (키가 없을 때는 OpenStreetMap 지도로 자동 표시돼요.)
       </p>
       <input id="vworldKeyInput" type="text" placeholder="VWorld 인증키 붙여넣기">
       <div class="row">
@@ -399,7 +538,10 @@
       </section>
 
       <section class="panel">
-        <h2><span id="cwPlaceTitle">건널목 정보</span><span id="cwIdTag" style="font-size:12px;color:var(--text-dim);"></span></h2>
+        <h2>
+          <span id="cwPlaceTitle">건널목 정보</span>
+          <button id="detailToggleSig" class="ps-toggle-sig on" type="button">🚦 신호등 있음</button>
+        </h2>
         <p id="cwCoords" class="hint"></p>
       </section>
     </div>
@@ -414,26 +556,23 @@
   const LS_CUSTOM = "pc_sig_custom_list";
   const cfgKey = id => "pc_sig_cfg_" + id;
   const anchorKey = id => "pc_sig_anchor_" + id;
-
-  // Support optional ?key=... query param on first load
-  const urlKey = new URLSearchParams(location.search).get("key");
-  if (urlKey) { localStorage.setItem(LS_VWORLD, urlKey.trim()); }
-
-  let vworldKey = localStorage.getItem(LS_VWORLD) || "";
-  let currentLayerName = "Base";
-  let tileLayer = null;
-  let allCrosswalks = [];
-  let markers = {};
-  let userMarker = null;
-  let selectedId = null;
-  let recState = { step: 0, tRedStart: 0, tGreenStart: 0 };
+  const sigFlagKey = id => "pc_sig_has_" + id;
 
   const FEATURED_IDS = new Set([
     "2024120380", "2024122423", "2024121964", "2024121962", "2024122141", "2024122381"
   ]);
-  let onlySignalMode = false;
 
-  const map = L.map("map", { zoomControl: false, attributionControl: true, preferCanvas: false }).setView(HOME, 17);
+  let vworldKey = localStorage.getItem(LS_VWORLD) || "";
+  let currentLayerName = "Base";
+  let onlySignalMode = false;
+  let tileLayer = null;
+  let allCrosswalks = [];
+  let markers = {}; // id -> { pin, zebra, isPill }
+  let userMarker = null;
+  let selectedId = null;
+  let recState = { step: 0, tRedStart: 0, tGreenStart: 0 };
+
+  const map = L.map("map", { zoomControl: false, attributionControl: true }).setView(HOME, 17);
 
   function setBaseLayer(layerName) {
     currentLayerName = layerName;
@@ -459,14 +598,13 @@
       mapEl.classList.toggle("osm-dim", layerName === "midnight");
       tileLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
-        attribution: "© OpenStreetMap (⚙에서 브이월드 키 등록 가능) | 안양시 횡단보도 현황"
+        attribution: "© OpenStreetMap (⚙ 브이월드 키 등록 가능) | 안양시 횡단보도 현황"
       }).addTo(map);
     }
     document.querySelectorAll(".layer-btn").forEach(b => b.classList.toggle("active", b.dataset.layer === layerName));
   }
   setBaseLayer("Base");
 
-  // Home marker
   L.circleMarker(HOME, {
     radius: 7, fillColor: "#f5b942", fillOpacity: 1, color: "#0b0e12", weight: 2
   }).addTo(map).bindTooltip("한가람한양 (학의로 120)", { direction: "top" });
@@ -476,11 +614,20 @@
     el.textContent = msg;
     el.classList.add("show");
     clearTimeout(showToast._t);
-    showToast._t = setTimeout(() => el.classList.remove("show"), 2600);
+    showToast._t = setTimeout(() => el.classList.remove("show"), 2200);
   }
 
   function loadCustom() {
     try { const a = JSON.parse(localStorage.getItem(LS_CUSTOM) || "[]"); return Array.isArray(a) ? a : []; } catch { return []; }
+  }
+  function hasSignal(cw) {
+    const saved = localStorage.getItem(sigFlagKey(cw.id));
+    if (saved === "1") return true;
+    if (saved === "0") return false;
+    return cw.hasSignal !== false;
+  }
+  function setHasSignal(id, val) {
+    localStorage.setItem(sigFlagKey(id), val ? "1" : "0");
   }
   function loadCfg(cw) {
     try {
@@ -525,58 +672,134 @@
     return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
   }
 
-  function pillHtml(st, isSample) {
-    const cls = "cw-marker-pill " + st.phase + (isSample ? " sample" : "") + (st.remaining <= 5 ? " soon" : "");
-    const tag = isSample ? "<span class='tag'>예시</span>" : "";
-    return "<div class='" + cls + "'><span class='lamp'></span><span>" + fmtMMSS(st.remaining) + "</span>" + tag + "</div>";
+  function zebraPxLen(cw) {
+    const z = map.getZoom();
+    const lenM = cw.lengthNum || 12;
+    const scale = z >= 19 ? 2.4 : z === 18 ? 1.7 : z === 17 ? 1.15 : 0.7;
+    return Math.max(14, Math.min(48, Math.round(lenM * scale)));
   }
 
-  function makeIcon(cw, st) {
-    const showPill = !!st.anchor || FEATURED_IDS.has(cw.id) || !!cw.custom;
-    if (showPill) {
-      return L.divIcon({
-        html: pillHtml(st, !st.anchor),
-        className: "cw-pill-wrap",
-        iconSize: [0, 0],
-        iconAnchor: [0, 0]
-      });
+  function makeZebraIcon(cw) {
+    const px = zebraPxLen(cw);
+    const ang = cw.angle || 0;
+    const sel = cw.id === selectedId ? " selected" : "";
+    const html = "<div class='zebra-bar" + sel + "' style='width:" + px + "px;transform:rotate(" + ang + "deg);'></div>";
+    return L.divIcon({ html, className: "", iconSize: [px, 8], iconAnchor: [px / 2, 4] });
+  }
+
+  function makePinIcon(cw, st) {
+    const sig = hasSignal(cw);
+    const sel = cw.id === selectedId ? " selected" : "";
+    if (sig && (st.anchor || FEATURED_IDS.has(cw.id) || cw.custom)) {
+      const cls = "cw-marker-pill " + st.phase + (!st.anchor ? " sample" : "") + (st.remaining <= 5 ? " soon" : "");
+      const tag = !st.anchor ? "<span class='tag'>예시</span>" : "";
+      const html = "<div class='cw-hit" + sel + "'><div class='" + cls + "'><span class='lamp'></span><span>" + fmtMMSS(st.remaining) + "</span>" + tag + "</div></div>";
+      return { isPill: true, icon: L.divIcon({ html, className: "", iconSize: [0, 0], iconAnchor: [0, 0] }) };
     }
-    return L.divIcon({ html: "<div class='cw-marker-dot'></div>", className: "", iconSize: [14, 14], iconAnchor: [7, 7] });
+    const dotCls = sig ? "cw-dot-sig" : "cw-dot-nosig";
+    const html = "<div class='cw-hit" + sel + "'><div class='" + dotCls + "'></div></div>";
+    return { isPill: false, icon: L.divIcon({ html, className: "", iconSize: [22, 22], iconAnchor: [11, 11] }) };
   }
 
   function rebuildMarkers() {
-    Object.values(markers).forEach(e => map.removeLayer(e.marker));
+    Object.values(markers).forEach(e => {
+      map.removeLayer(e.pin);
+      map.removeLayer(e.zebra);
+    });
     markers = {};
     const now = Date.now();
     allCrosswalks.forEach(cw => {
       if (!cw.lat || !cw.lon) return;
-      const st = computeState(cw, now);
-      const isPill = !!st.anchor || FEATURED_IDS.has(cw.id) || !!cw.custom;
-      if (onlySignalMode && !isPill) return;
-      const m = L.marker([cw.lat, cw.lon], {
-        icon: makeIcon(cw, st),
-        zIndexOffset: isPill ? 500 : 0
+      const sig = hasSignal(cw);
+      if (onlySignalMode && !sig) return;
+      const zebra = L.marker([cw.lat, cw.lon], {
+        icon: makeZebraIcon(cw), interactive: false, zIndexOffset: 50
       }).addTo(map);
-      m.on("click", () => openDetail(cw.id));
-      markers[cw.id] = { marker: m, isPill };
+      const st = computeState(cw, now);
+      const built = makePinIcon(cw, st);
+      const pin = L.marker([cw.lat, cw.lon], {
+        icon: built.icon,
+        zIndexOffset: built.isPill ? 500 : (sig ? 220 : 120)
+      }).addTo(map);
+      pin.on("click", (ev) => {
+        L.DomEvent.stopPropagation(ev);
+        openPreview(cw.id);
+      });
+      markers[cw.id] = { pin, zebra, isPill: built.isPill, sig };
     });
+  }
+
+  // Resize zebra strips on zoom
+  map.on("zoomend", () => {
+    allCrosswalks.forEach(cw => {
+      const e = markers[cw.id];
+      if (e) e.zebra.setIcon(makeZebraIcon(cw));
+    });
+  });
+
+  // Tap empty map -> close preview sheet
+  map.on("click", () => closePreview());
+
+  function openPreview(id) {
+    const prev = selectedId;
+    selectedId = id;
+    if (prev && markers[prev]) {
+      const pCw = allCrosswalks.find(c => c.id === prev);
+      if (pCw) {
+        markers[prev].zebra.setIcon(makeZebraIcon(pCw));
+        markers[prev].pin.setIcon(makePinIcon(pCw, computeState(pCw, Date.now())).icon);
+      }
+    }
+    const cw = allCrosswalks.find(c => c.id === id);
+    if (!cw) return;
+    if (markers[id]) {
+      markers[id].zebra.setIcon(makeZebraIcon(cw));
+      markers[id].pin.setIcon(makePinIcon(cw, computeState(cw, Date.now())).icon);
+    }
+    document.getElementById("previewSheet").classList.add("open");
+    document.getElementById("mapControls").classList.add("lifted");
+    document.getElementById("mapBottom").style.display = "none";
+    updateUI();
+  }
+
+  function closePreview() {
+    const prev = selectedId;
+    selectedId = null;
+    document.getElementById("previewSheet").classList.remove("open");
+    document.getElementById("mapControls").classList.remove("lifted");
+    document.getElementById("mapBottom").style.display = "flex";
+    if (prev && markers[prev]) {
+      const pCw = allCrosswalks.find(c => c.id === prev);
+      if (pCw) {
+        markers[prev].zebra.setIcon(makeZebraIcon(pCw));
+        markers[prev].pin.setIcon(makePinIcon(pCw, computeState(pCw, Date.now())).icon);
+      }
+    }
+  }
+
+  function updateSigToggleBtn(btn, sig) {
+    btn.textContent = sig ? "🚦 신호등 있음" : "⬜ 무신호 건널목";
+    btn.classList.toggle("on", sig);
   }
 
   function updateUI() {
     const now = Date.now();
     let calCount = 0;
+    let sigCount = 0;
     allCrosswalks.forEach(cw => {
+      const sig = hasSignal(cw);
+      if (sig) sigCount++;
       const st = computeState(cw, now);
-      if (st.anchor) calCount++;
+      if (sig && st.anchor) calCount++;
       const entry = markers[cw.id];
       if (!entry) return;
-      const wantPill = !!st.anchor || FEATURED_IDS.has(cw.id) || !!cw.custom;
-      if (wantPill !== entry.isPill) {
+      const wantPill = sig && (!!st.anchor || FEATURED_IDS.has(cw.id) || !!cw.custom);
+      if (wantPill !== entry.isPill || sig !== entry.sig) {
         entry.isPill = wantPill;
-        entry.marker.setIcon(makeIcon(cw, st));
-        entry.marker.setZIndexOffset(wantPill ? 500 : 0);
+        entry.sig = sig;
+        entry.pin.setIcon(makePinIcon(cw, st).icon);
       } else if (wantPill) {
-        const el = entry.marker.getElement();
+        const el = entry.pin.getElement();
         const pill = el ? el.querySelector(".cw-marker-pill") : null;
         if (pill) {
           const nextCls = "cw-marker-pill " + st.phase + (!st.anchor ? " sample" : "") + (st.remaining <= 5 ? " soon" : "");
@@ -588,13 +811,39 @@
       }
     });
     const badge = document.getElementById("countBadge");
-    badge.textContent = "실측/보정 " + calCount + "/" + allCrosswalks.length;
+    badge.textContent = "보정 " + calCount + " · 신호 " + sigCount;
     badge.classList.toggle("ok", calCount > 0);
 
+    // Update Preview Bottom Sheet if open
+    if (selectedId && document.getElementById("previewSheet").classList.contains("open")) {
+      const cw = allCrosswalks.find(c => c.id === selectedId);
+      if (cw) {
+        const sig = hasSignal(cw);
+        const st = computeState(cw, now);
+        document.getElementById("psTitle").textContent = cw.name;
+        const dirTxt = cw.angle !== undefined ? (" · 방향 " + Math.round(cw.angle) + "°") : "";
+        document.getElementById("psMeta").textContent = (cw.dong || "안양시") + " · 길이 " + (cw.length || "-") + " · " + (cw.dist || "-") + "m" + dirTxt;
+        updateSigToggleBtn(document.getElementById("psToggleSig"), sig);
+        document.getElementById("psSignalBox").style.display = sig ? "flex" : "none";
+        document.getElementById("psNoSigBox").style.display = sig ? "none" : "flex";
+        document.getElementById("psOpenDetail").style.display = sig ? "inline-flex" : "none";
+        if (sig) {
+          document.getElementById("psLamp").className = "ps-lamp " + st.phase;
+          document.getElementById("psTimeNum").textContent = fmtMMSS(st.remaining);
+          document.getElementById("psTimeNum").style.color = st.phase === "green" ? "var(--green)" : "var(--red)";
+          const srcTxt = st.anchor ? (st.cfg.measured ? "실측" : "보정됨") : "예시";
+          document.getElementById("psTimeSub").textContent = srcTxt + " · " + (st.phase === "green" ? "빨강까지" : "초록까지");
+        }
+      }
+    }
+
+    // Update Full-Screen Detail if open
     if (selectedId && document.getElementById("detailView").classList.contains("active")) {
       const cw = allCrosswalks.find(c => c.id === selectedId);
       if (!cw) return;
       const st = computeState(cw, now);
+      const sig = hasSignal(cw);
+      updateSigToggleBtn(document.getElementById("detailToggleSig"), sig);
       const h = document.getElementById("housing");
       h.className = "housing " + st.phase + (st.remaining <= 5 ? " soon" : "");
       document.getElementById("iconRed").style.display = st.phase === "red" ? "block" : "none";
@@ -606,7 +855,7 @@
       document.getElementById("cycleText").textContent = "빨강 " + st.cfg.red + "초 / 초록 " + st.cfg.green + "초";
       document.getElementById("anchorText").textContent = st.anchor ? "보정됨" : "미보정";
       const db = document.getElementById("detailBadge");
-      db.textContent = st.anchor ? (st.cfg.measured ? "실측 + 보정됨" : "시간 보정됨") : "보정 전";
+      db.textContent = st.anchor ? (st.cfg.measured ? "실측 + 보정됨" : "시간 보정됨") : "예시 · 보정 전";
       db.classList.toggle("ok", !!st.anchor);
     }
 
@@ -624,14 +873,33 @@
     document.getElementById("redInput").value = cfg.red;
     document.getElementById("greenInput").value = cfg.green;
     document.getElementById("cwPlaceTitle").textContent = cw.name;
-    document.getElementById("cwIdTag").textContent = "ID " + cw.id;
-    document.getElementById("cwCoords").textContent = (cw.dong || "안양시") + " · " + cw.lat.toFixed(6) + ", " + cw.lon.toFixed(6);
+    document.getElementById("cwCoords").textContent = (cw.dong || "안양시") + " · ID " + cw.id + " · " + cw.lat.toFixed(6) + ", " + cw.lon.toFixed(6);
     document.getElementById("mapView").classList.remove("active");
     document.getElementById("detailView").classList.add("active");
     updateUI();
   }
 
-  // Events
+  // Toggle signalized / unsignalized
+  function toggleSelectedSig() {
+    if (!selectedId) return;
+    const cw = allCrosswalks.find(c => c.id === selectedId);
+    if (!cw) return;
+    const next = !hasSignal(cw);
+    setHasSignal(cw.id, next);
+    rebuildMarkers();
+    updateUI();
+    showToast(next ? "신호등 있는 건널목으로 표시했어요" : "무신호 횡단보도로 바꿨어요");
+  }
+  document.getElementById("psToggleSig").addEventListener("click", toggleSelectedSig);
+  document.getElementById("detailToggleSig").addEventListener("click", toggleSelectedSig);
+
+  // Preview buttons
+  document.getElementById("psClose").addEventListener("click", closePreview);
+  document.getElementById("psOpenDetail").addEventListener("click", () => { if (selectedId) openDetail(selectedId); });
+  document.getElementById("psSyncGreen").addEventListener("click", () => { if (selectedId) { saveAnchor(selectedId, "green"); showToast("초록 기준으로 보정했어요!"); updateUI(); } });
+  document.getElementById("psSyncRed").addEventListener("click", () => { if (selectedId) { saveAnchor(selectedId, "red"); showToast("빨강 기준으로 보정했어요!"); updateUI(); } });
+
+  // Nav & Controls
   document.getElementById("btnBack").addEventListener("click", () => {
     document.getElementById("detailView").classList.remove("active");
     document.getElementById("mapView").classList.add("active");
@@ -640,11 +908,11 @@
   });
   document.querySelectorAll(".layer-btn").forEach(b => b.addEventListener("click", () => setBaseLayer(b.dataset.layer)));
   document.getElementById("btnHome").addEventListener("click", () => map.setView(HOME, 17));
-  document.getElementById("btnToggleAll").addEventListener("click", () => {
+  document.getElementById("btnToggleFilter").addEventListener("click", () => {
     onlySignalMode = !onlySignalMode;
-    document.getElementById("btnToggleAll").textContent = onlySignalMode ? "전체 75곳 보기" : "실시간 신호만 보기";
+    document.getElementById("btnToggleFilter").textContent = onlySignalMode ? "전체 75곳 보기" : "신호등만 보기";
     rebuildMarkers();
-    showToast(onlySignalMode ? "신호 표시 건널목만 보여드려요" : "전체 횡단보도를 모두 표시했어요");
+    showToast(onlySignalMode ? "신호등 있는 곳만 보여드려요" : "무신호 횡단보도까지 모두 표시해요");
   });
   document.getElementById("btnGps").addEventListener("click", () => {
     if (!navigator.geolocation) return showToast("이 기기에서 GPS를 지원하지 않아요");
@@ -659,9 +927,9 @@
     }, () => showToast("위치 권한을 허용해 주세요."), { enableHighAccuracy: true, timeout: 8000 });
   });
 
+  // Detail controls
   document.getElementById("btnSyncGreen").addEventListener("click", () => { saveAnchor(selectedId, "green"); updateUI(); });
   document.getElementById("btnSyncRed").addEventListener("click", () => { saveAnchor(selectedId, "red"); updateUI(); });
-
   function applyManual() {
     const r = Math.max(10, Math.min(300, Number(document.getElementById("redInput").value) || 90));
     const g = Math.max(5, Math.min(180, Number(document.getElementById("greenInput").value) || 30));
@@ -674,7 +942,6 @@
     const el = document.getElementById(b.dataset.step === "red" ? "redInput" : "greenInput");
     el.value = Number(el.value) + Number(b.dataset.delta); applyManual();
   }));
-
   document.getElementById("recBtn").addEventListener("click", () => {
     const now = Date.now();
     const btn = document.getElementById("recBtn"), step = document.getElementById("recStep");
@@ -713,14 +980,14 @@
   document.getElementById("closeKey").addEventListener("click", () => keySheet.classList.remove("open"));
   document.getElementById("clearKey").addEventListener("click", () => {
     vworldKey = ""; localStorage.removeItem(LS_VWORLD);
-    setBaseLayer(currentLayerName); keySheet.classList.remove("open"); showToast("브이월드 키를 지웠어요 (OSM 전환)");
+    setBaseLayer(currentLayerName); keySheet.classList.remove("open"); showToast("브이월드 키를 지웠어요");
   });
   document.getElementById("saveKey").addEventListener("click", () => {
     vworldKey = document.getElementById("vworldKeyInput").value.trim();
     if (vworldKey) localStorage.setItem(LS_VWORLD, vworldKey);
     else localStorage.removeItem(LS_VWORLD);
     setBaseLayer(currentLayerName); keySheet.classList.remove("open");
-    showToast(vworldKey ? "브이월드 지도로 전환했어요!" : "OSM 지도로 표시해요");
+    showToast(vworldKey ? "브이월드 지도로 전환했어요!" : "기본 지도로 표시해요");
   });
 
   // Add crosswalk modal
@@ -732,25 +999,23 @@
     if (!name) return;
     const c = map.getCenter();
     const cw = {
-      id: "custom_" + Date.now(), name, dong: "사용자 추가",
-      lat: Number(c.lat.toFixed(6)), lon: Number(c.lng.toFixed(6)),
+      id: "custom_" + Date.now(), name, dong: "사용자 추가", hasSignal: true, angle: 0, lengthNum: 14,
+      lat: Number(c.lat.toFixed(6)), lon: Number(c.lng.toFixed(6)), dist: 0, length: "14m",
       red: Math.max(10, Number(document.getElementById("newRed").value) || 90),
-      green: Math.max(5, Number(document.getElementById("newGreen").value) || 30)
+      green: Math.max(5, Number(document.getElementById("newGreen").value) || 30), custom: true
     };
     const list = loadCustom(); list.push(cw);
     localStorage.setItem(LS_CUSTOM, JSON.stringify(list));
     allCrosswalks.push(cw); rebuildMarkers();
     document.getElementById("newName").value = "";
     addSheet.classList.remove("open");
-    openDetail(cw.id);
+    openPreview(cw.id);
   });
 
-  // Load real Anyang crosswalks JSON
   fetch("crosswalks.json")
     .then(r => r.json())
     .then(data => {
       allCrosswalks = data.concat(loadCustom());
-      document.getElementById("mapSubtitle").textContent = "안양시 실제 횡단보도 " + allCrosswalks.length + "곳 · 핀을 눌러 크게 보기";
       rebuildMarkers();
       updateUI();
     })
