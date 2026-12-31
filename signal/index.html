@@ -40,8 +40,8 @@
   #mapView { position: relative; }
   #map { flex: 1; width: 100%; height: 100%; background: #0d1116; z-index: 1; }
 
-  /* Crisp retina tile rendering — no CSS invert filter */
-  .leaflet-tile-pane { filter: none; }
+  /* Subtle dim only when night mode is selected without VWorld key */
+  .osm-dim .leaflet-tile-pane { filter: brightness(0.72) contrast(1.08) saturate(0.82); }
 
   .map-topbar {
     position: absolute;
@@ -257,9 +257,9 @@
     <div class="right-pills">
       <div id="countBadge" class="status-badge">보정 0/75</div>
       <div class="layer-strip">
-        <button class="layer-btn active" data-layer="midnight" type="button">야간</button>
-        <button class="layer-btn" data-layer="Base" type="button">일반</button>
+        <button class="layer-btn active" data-layer="Base" type="button">일반</button>
         <button class="layer-btn" data-layer="Satellite" type="button">위성</button>
+        <button class="layer-btn" data-layer="midnight" type="button">야간</button>
       </div>
     </div>
   </div>
@@ -420,7 +420,7 @@
   if (urlKey) { localStorage.setItem(LS_VWORLD, urlKey.trim()); }
 
   let vworldKey = localStorage.getItem(LS_VWORLD) || "";
-  let currentLayerName = "midnight";
+  let currentLayerName = "Base";
   let tileLayer = null;
   let allCrosswalks = [];
   let markers = {};
@@ -438,7 +438,9 @@
   function setBaseLayer(layerName) {
     currentLayerName = layerName;
     if (tileLayer) map.removeLayer(tileLayer);
+    const mapEl = document.getElementById("map");
     if (vworldKey) {
+      mapEl.classList.remove("osm-dim");
       const ext = layerName === "Satellite" ? "jpeg" : "png";
       tileLayer = L.tileLayer(
         "https://api.vworld.kr/req/wmts/1.0.0/" + encodeURIComponent(vworldKey) + "/" + layerName + "/{z}/{y}/{x}." + ext,
@@ -448,24 +450,21 @@
         }
       ).addTo(map);
     } else if (layerName === "Satellite") {
+      mapEl.classList.remove("osm-dim");
       tileLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
         maxZoom: 19,
         attribution: "© Esri | 안양시 횡단보도 현황"
       }).addTo(map);
-    } else if (layerName === "Base") {
-      tileLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-        subdomains: "abcd", maxZoom: 20, detectRetina: true,
-        attribution: "© CARTO · OpenStreetMap | 안양시 횡단보도 현황"
-      }).addTo(map);
     } else {
-      tileLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-        subdomains: "abcd", maxZoom: 20, detectRetina: true,
-        attribution: "© CARTO · OpenStreetMap (⚙에서 브이월드 키 입력) | 안양시 횡단보도 현황"
+      mapEl.classList.toggle("osm-dim", layerName === "midnight");
+      tileLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "© OpenStreetMap (⚙에서 브이월드 키 등록 가능) | 안양시 횡단보도 현황"
       }).addTo(map);
     }
     document.querySelectorAll(".layer-btn").forEach(b => b.classList.toggle("active", b.dataset.layer === layerName));
   }
-  setBaseLayer("midnight");
+  setBaseLayer("Base");
 
   // Home marker
   L.circleMarker(HOME, {
