@@ -1256,7 +1256,7 @@
     const btn = document.getElementById("btnCalFilter");
     btn.style.background = onlyCalibrated ? "#2be36d" : "";
     btn.style.color = onlyCalibrated ? "#08140c" : "";
-    btn.textContent = onlyCalibrated ? "보정됨만 ✓" : "보정됨만";
+    btn.textContent = onlyCalibrated ? "보정됨" : "보정됨만";
     rebuildOverlays();
     showToast(onlyCalibrated ? "실시간 보정된 신호등만 보여드려요" : "전체 신호등을 표시해요");
   });
