@@ -503,8 +503,8 @@
       <div id="drawnSummary" style="font-size:12px;color:var(--green);font-weight:700;"></div>
       <input id="newName" type="text" placeholder="이름 (예: 평촌역 2번출구 앞)">
       <div class="dur-grid">
-        <input id="newRed" type="number" min="10" max="300" value="80" placeholder="빨강 초">
-        <input id="newGreen" type="number" min="5" max="180" value="25" placeholder="초록 초">
+        <input id="newRed" type="number" min="10" max="300" placeholder="빨강 초 (선택)">
+        <input id="newGreen" type="number" min="5" max="180" placeholder="초록 초 (선택)">
       </div>
       <div class="row">
         <button id="cancelAdd" class="btn" type="button">취소</button>
@@ -566,15 +566,24 @@
     <div class="col">
       <section class="panel">
         <h2><span>신호 주기 측정</span><span style="font-size:12px;color:var(--text-dim);">자동 저장</span></h2>
-        <p class="hint">신호가 바뀔 때마다 누르면 빨강·초록 시간이 자동으로 저장돼요.</p>
+        <p class="hint">지금 보이는 색으로 바로 시작해 보세요. 바뀔 때마다 한 번씩만 누르면 빨강·초록 시간이 자동으로 저장돼요.</p>
         <div style="background:var(--lens-bg);border:1px solid #242a32;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px;">
-          <div style="display:flex;justify-content:space-between;align-items:baseline;">
-            <span id="recStep" style="font-size:13px;font-weight:600;color:var(--amber);">대기 중</span>
-            <span id="recTime" style="font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;">0.0s</span>
+          <div id="recPills" style="display:flex;gap:6px;font-size:11px;font-weight:700;">
+            <span id="recP1" style="flex:1;text-align:center;padding:4px 0;border-radius:8px;background:#1d2530;color:#fff;">① 시작</span>
+            <span id="recP2" style="flex:1;text-align:center;padding:4px 0;border-radius:8px;background:#12171d;color:var(--text-dim);">② 색 바뀜</span>
+            <span id="recP3" style="flex:1;text-align:center;padding:4px 0;border-radius:8px;background:#12171d;color:var(--text-dim);">③ 저장</span>
           </div>
-          <div class="row">
-            <button id="recBtn" class="btn primary" type="button">빨강 시작 누르기</button>
-            <button id="recReset" class="btn small" type="button">초기화</button>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;">
+            <span id="recStep" style="font-size:13px;font-weight:700;color:var(--text-dim);">지금 신호 색으로 시작</span>
+            <span id="recTime" style="font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;">0.0s</span>
+          </div>
+          <div id="recStartRow" class="row" style="gap:8px;">
+            <button id="recStartRed" class="sync-btn red" style="flex:1;min-height:48px;font-size:14px;" type="button">🔴 빨강 시작</button>
+            <button id="recStartGreen" class="sync-btn green" style="flex:1;min-height:48px;font-size:14px;" type="button">🟢 초록 시작</button>
+          </div>
+          <div id="recActiveRow" class="row" style="display:none;gap:8px;">
+            <button id="recBtn" class="btn primary" style="flex:1;min-height:48px;font-size:14px;" type="button">다음 색 바뀜</button>
+            <button id="recReset" class="btn small" style="flex:0 0 64px;min-height:48px;" type="button">취소</button>
           </div>
         </div>
         <div class="dur-grid">
@@ -582,7 +591,7 @@
             <label for="redInput">빨강 길이 (초)</label>
             <div class="stepper">
               <button class="btn small" data-step="red" data-delta="-5" type="button">-5</button>
-              <input id="redInput" type="number" min="10" max="300" value="90">
+              <input id="redInput" type="number" min="10" max="300" value="" placeholder="-">
               <button class="btn small" data-step="red" data-delta="5" type="button">+5</button>
             </div>
           </div>
@@ -590,7 +599,7 @@
             <label for="greenInput">초록 길이 (초)</label>
             <div class="stepper">
               <button class="btn small" data-step="green" data-delta="-5" type="button">-5</button>
-              <input id="greenInput" type="number" min="5" max="180" value="30">
+              <input id="greenInput" type="number" min="5" max="180" value="" placeholder="-">
               <button class="btn small" data-step="green" data-delta="5" type="button">+5</button>
             </div>
           </div>
@@ -630,7 +639,10 @@
     <div style="font-size:11.5px;color:var(--text-dim);text-align:center;">
       회색 횡단보도는 아직 측정 전이에요.
     </div>
-    <button id="closeIntro" class="btn primary" style="width:100%;min-height:44px;font-size:14px;" type="button">시작하기</button>
+    <div class="row" style="gap:8px;">
+      <button id="hideIntro24h" class="btn" style="flex:1;min-height:44px;font-size:13px;color:var(--text-dim);" type="button">24시간 보지 않기</button>
+      <button id="closeIntro" class="btn primary" style="flex:1;min-height:44px;font-size:14px;" type="button">시작하기</button>
+    </div>
   </div>
 </div>
 
@@ -676,7 +688,7 @@
   let drawTmpOverlays = [];
   let pendingDrawn = null;
   let dragState = null; // { id, cw, wrap, startX, startY, timer, active, moved, suppressClick }
-  let recState = { step: 0, tRedStart: 0, tGreenStart: 0 };
+  let recState = { step: 0, firstPhase: null, t1: 0, t2: 0 };
 
   function showToast(msg) {
     const el = document.getElementById("mapToast");
@@ -792,12 +804,12 @@
     localStorage.setItem(LS_TOD, JSON.stringify(todAll));
     const cw = allCrosswalks.find(c => c.id === id);
     if (cw) {
-      document.getElementById("redInput").value = cw.red || 90;
-      document.getElementById("greenInput").value = cw.green || 30;
+      document.getElementById("redInput").value = "";
+      document.getElementById("greenInput").value = "";
     }
     rebuildOverlays();
     updateUI();
-    showToast(members.length > 1 ? ("묶인 " + members.length + "곳을 함께 초기화했어요!") : "기본값(미설정)으로 초기화했어요!");
+    showToast(members.length > 1 ? ("묶인 " + members.length + "곳을 함께 초기화했어요!") : "측정 전 상태로 초기화했어요!");
   }
   function applyFbMirror() {
     if (fbState.groups && typeof fbState.groups === "object") {
@@ -1023,7 +1035,7 @@
       const o = JSON.parse(localStorage.getItem(cfgKey(cw.id)) || "null");
       if (o && o.red >= 10 && o.green >= 5) return o;
     } catch {}
-    return { red: cw.red || 90, green: cw.green || 30, measured: false };
+    return { red: null, green: null, measured: false };
   }
   function saveCfg(id, red, green, measured) {
     const obj = { red: Math.round(red), green: Math.round(green), measured: !!measured };
@@ -1070,11 +1082,15 @@
     const anchor = hasSlotAnchor ? { phase: slotRec.phase, ts: slotRec.ts } : loadAnchor(cw.id);
     const anchorSlot = anchor ? getTodSlot(anchor.ts) : null;
     const slotMatch = !!anchor && anchorSlot === curSlot;
+    const hasCycle = !!(cfg && cfg.red >= 10 && cfg.green >= 5);
+    const extra = { cfg, anchor, hasCycle, curSlot, anchorSlot, slotMatch };
+    if (!hasCycle) {
+      return Object.assign(extra, { phase: anchor ? anchor.phase : "red", remaining: null, duration: null });
+    }
     const total = cfg.red + cfg.green;
     const baseTs = anchor ? anchor.ts : new Date().setHours(0, 0, 0, 0);
     const basePhase = anchor ? anchor.phase : "red";
     const elapsed = Math.max(0, (now - baseTs) / 1000) % total;
-    const extra = { cfg, anchor, curSlot, anchorSlot, slotMatch };
     if (basePhase === "red") {
       return elapsed < cfg.red
         ? Object.assign(extra, { phase: "red", remaining: cfg.red - elapsed, duration: cfg.red })
@@ -1120,8 +1136,8 @@
   }
 
   function buildPinNode(cw, st) {
-    const isSet = !!st.anchor;
-    const visualState = isSet ? st.phase : "unset";
+    const isSet = !!(st.anchor && st.hasCycle);
+    const visualState = st.anchor ? st.phase : "unset";
     const wantPill = isSet;
     const wrap = document.createElement("div");
     wrap.className = "cw-hit" + (cw.id === selectedId ? " selected" : "");
@@ -1176,6 +1192,7 @@
       const isSel = cw.id === selectedId;
       const st = computeState(cw, now);
       const isSet = !!st.anchor;
+      const hasTimer = !!(st.anchor && st.hasCycle);
       const visualState = isSet ? st.phase : "unset";
       const path = zebraPath(cw);
       const phaseColor = visualState === "green" ? "#16b857" : (visualState === "red" ? "#e03b31" : "#64748b");
@@ -1245,7 +1262,7 @@
       if (!o) return;
       const isSet = !!st.anchor;
       const visualState = isSet ? st.phase : "unset";
-      const wantPill = isSet;
+      const wantPill = !!(st.anchor && st.hasCycle);
       if (wantPill !== o.isPill) {
         rebuildOverlays();
         return;
@@ -1288,11 +1305,12 @@
         kb.textContent = cw.signalSource === "osm" ? "신호등" : (isInter ? "교차로" : "단일로");
         kb.className = "ps-badge " + (isInter ? "inter" : "mid");
         const isSet = !!st.anchor;
+        const hasTimer = !!(st.anchor && st.hasCycle);
         const ph = document.getElementById("psHousing");
-        ph.className = "ps-housing " + (isSet ? (st.phase + (st.remaining <= 5 ? " soon" : "")) : "unset");
+        ph.className = "ps-housing " + (isSet ? (st.phase + (hasTimer && st.remaining <= 5 ? " soon" : "")) : "unset");
         document.getElementById("psIconRed").style.display = (!isSet || st.phase === "red") ? "block" : "none";
         document.getElementById("psIconGreen").style.display = (isSet && st.phase === "green") ? "block" : "none";
-        if (isSet) {
+        if (hasTimer) {
           document.getElementById("psPhaseLabel").textContent = st.phase === "green" ? "지금 초록" : "지금 빨강";
           document.getElementById("psTimeNum").textContent = fmtMMSS(st.remaining);
           document.getElementById("psTimeNum").style.color = st.phase === "green" ? "var(--green)" : "var(--red)";
@@ -1307,6 +1325,13 @@
             subEl.textContent = calStr + " 맞춤(" + slotName + ") · 시간대 바뀜";
             subEl.style.color = "#f5b942";
           }
+        } else if (isSet && !st.hasCycle) {
+          document.getElementById("psPhaseLabel").textContent = st.phase === "green" ? "지금 초록" : "지금 빨강";
+          document.getElementById("psTimeNum").textContent = "--:--";
+          document.getElementById("psTimeNum").style.color = "#94a3b8";
+          document.getElementById("psBarFill").style.width = "100%";
+          document.getElementById("psTimeSub").textContent = "주기 미설정 · ⚙ 설정에서 재 주세요";
+          document.getElementById("psTimeSub").style.color = "#f5b942";
         } else {
           document.getElementById("psPhaseLabel").textContent = "아직 측정 전";
           document.getElementById("psTimeNum").textContent = "--:--";
@@ -1322,25 +1347,26 @@
       const cw = allCrosswalks.find(c => c.id === selectedId);
       if (!cw) return;
       const st = computeState(cw, now);
+      const hasTimer = !!(st.anchor && st.hasCycle);
       const h = document.getElementById("housing");
-      h.className = "housing " + st.phase + (st.remaining <= 5 ? " soon" : "");
-      document.getElementById("iconRed").style.display = st.phase === "red" ? "block" : "none";
-      document.getElementById("iconGreen").style.display = st.phase === "green" ? "block" : "none";
-      document.getElementById("phaseLabel").textContent = st.phase === "green" ? "지금 초록" : "지금 빨강";
-      document.getElementById("timerNext").textContent = st.phase === "green" ? "빨강까지" : "초록까지";
-      document.getElementById("timerDigits").textContent = fmtMMSS(st.remaining);
-      document.getElementById("barFill").style.width = Math.max(0, Math.min(100, (st.remaining / st.duration) * 100)) + "%";
-      document.getElementById("cycleText").textContent = "빨강 " + st.cfg.red + "초 / 초록 " + st.cfg.green + "초";
+      h.className = "housing " + (st.anchor ? (st.phase + (hasTimer && st.remaining <= 5 ? " soon" : "")) : "red");
+      document.getElementById("iconRed").style.display = (!st.anchor || st.phase === "red") ? "block" : "none";
+      document.getElementById("iconGreen").style.display = (st.anchor && st.phase === "green") ? "block" : "none";
+      document.getElementById("phaseLabel").textContent = !st.anchor ? "아직 측정 전" : (st.phase === "green" ? "지금 초록" : "지금 빨강");
+      document.getElementById("timerNext").textContent = hasTimer ? (st.phase === "green" ? "빨강까지" : "초록까지") : "주기를 재거나 입력해 주세요";
+      document.getElementById("timerDigits").textContent = hasTimer ? fmtMMSS(st.remaining) : "--:--";
+      document.getElementById("barFill").style.width = hasTimer ? (Math.max(0, Math.min(100, (st.remaining / st.duration) * 100)) + "%") : "0%";
+      document.getElementById("cycleText").textContent = st.hasCycle ? ("빨강 " + st.cfg.red + "초 / 초록 " + st.cfg.green + "초") : "주기 미설정";
       document.getElementById("anchorText").textContent = st.anchor
         ? (fmtCalTime(st.anchor.ts) + " (" + (TOD_LABELS[st.anchorSlot] || "") + (st.slotMatch ? "" : " · 바뀜") + ")")
         : "미보정";
       const db = document.getElementById("detailBadge");
-      db.textContent = st.anchor ? (st.cfg.measured ? "실측됨" : "보정됨") : "측정 전";
-      db.classList.toggle("ok", !!st.anchor);
+      db.textContent = hasTimer ? (st.cfg.measured ? "실측됨" : "보정됨") : (st.anchor ? "색만 기록됨" : "측정 전");
+      db.classList.toggle("ok", hasTimer);
     }
 
-    if (recState.step === 1) document.getElementById("recTime").textContent = ((now - recState.tRedStart) / 1000).toFixed(1) + "s";
-    else if (recState.step === 2) document.getElementById("recTime").textContent = ((now - recState.tGreenStart) / 1000).toFixed(1) + "s";
+    if (recState.step === 1) document.getElementById("recTime").textContent = ((now - recState.t1) / 1000).toFixed(1) + "s";
+    else if (recState.step === 2) document.getElementById("recTime").textContent = ((now - recState.t2) / 1000).toFixed(1) + "s";
   }
 
   function openDetail(id) {
@@ -1351,8 +1377,8 @@
     const p = getCwLatLng(cw);
     document.getElementById("cwTitle").textContent = cw.name;
     document.getElementById("cwSpec").textContent = cw.length ? ("길이 " + cw.length) : "직접 추가";
-    document.getElementById("redInput").value = cfg.red;
-    document.getElementById("greenInput").value = cfg.green;
+    document.getElementById("redInput").value = cfg.red >= 10 ? cfg.red : "";
+    document.getElementById("greenInput").value = cfg.green >= 5 ? cfg.green : "";
     document.getElementById("cwPlaceTitle").textContent = cw.name;
     document.getElementById("cwCoords").textContent = (cw.dong || "평촌") + " · " + (cw.signalSource === "osm" ? "신호등" : (cw.isIntersection !== false ? "교차로" : "단일로"));
     document.getElementById("mapView").classList.remove("active");
@@ -1429,11 +1455,25 @@
   });
 
   // Detail controls
-  document.getElementById("btnSyncGreen").addEventListener("click", () => { saveAnchor(selectedId, "green"); updateUI(); });
-  document.getElementById("btnSyncRed").addEventListener("click", () => { saveAnchor(selectedId, "red"); updateUI(); });
+  document.getElementById("btnSyncGreen").addEventListener("click", () => {
+    saveAnchor(selectedId, "green");
+    const cw = allCrosswalks.find(c => c.id === selectedId);
+    if (cw && !(loadCfg(cw).red >= 10 && loadCfg(cw).green >= 5)) showToast("색 기록 완료! 아래에서 빨강·초록 초도 재거나 입력해 주세요");
+    updateUI();
+  });
+  document.getElementById("btnSyncRed").addEventListener("click", () => {
+    saveAnchor(selectedId, "red");
+    const cw = allCrosswalks.find(c => c.id === selectedId);
+    if (cw && !(loadCfg(cw).red >= 10 && loadCfg(cw).green >= 5)) showToast("색 기록 완료! 아래에서 빨강·초록 초도 재거나 입력해 주세요");
+    updateUI();
+  });
   function applyManual() {
-    const r = Math.max(10, Math.min(300, Number(document.getElementById("redInput").value) || 90));
-    const g = Math.max(5, Math.min(180, Number(document.getElementById("greenInput").value) || 30));
+    const rVal = document.getElementById("redInput").value;
+    const gVal = document.getElementById("greenInput").value;
+    if (rVal === "" || gVal === "") return;
+    const r = Math.max(10, Math.min(300, Number(rVal)));
+    const g = Math.max(5, Math.min(180, Number(gVal)));
+    if (Number.isNaN(r) || Number.isNaN(g)) return;
     document.getElementById("redInput").value = r; document.getElementById("greenInput").value = g;
     saveCfg(selectedId, r, g, true); updateUI();
   }
@@ -1443,24 +1483,68 @@
     const el = document.getElementById(b.dataset.step === "red" ? "redInput" : "greenInput");
     el.value = Number(el.value) + Number(b.dataset.delta); applyManual();
   }));
+  function setRecPills(stepNum) {
+    const p1 = document.getElementById("recP1"), p2 = document.getElementById("recP2"), p3 = document.getElementById("recP3");
+    if (!p1) return;
+    const on = "flex:1;text-align:center;padding:4px 0;border-radius:8px;background:#1d2530;color:#fff;";
+    const done = "flex:1;text-align:center;padding:4px 0;border-radius:8px;background:#10301d;color:#8dffb5;";
+    const off = "flex:1;text-align:center;padding:4px 0;border-radius:8px;background:#12171d;color:var(--text-dim);";
+    p1.style.cssText = stepNum === 0 ? on : done;
+    p2.style.cssText = stepNum === 1 ? on : (stepNum > 1 ? done : off);
+    p3.style.cssText = stepNum === 2 ? on : (stepNum === 3 ? done : off);
+  }
+  function resetRecorderUI(msg) {
+    recState = { step: 0, firstPhase: null, t1: 0, t2: 0 };
+    document.getElementById("recStartRow").style.display = "flex";
+    document.getElementById("recActiveRow").style.display = "none";
+    document.getElementById("recTime").textContent = "0.0s";
+    const stepEl = document.getElementById("recStep");
+    stepEl.textContent = msg || "지금 신호 색으로 시작";
+    stepEl.style.color = msg ? "#8dffb5" : "var(--text-dim)";
+    setRecPills(0);
+  }
+  function beginRec(phase) {
+    if (navigator.vibrate) navigator.vibrate(30);
+    recState = { step: 1, firstPhase: phase, t1: Date.now(), t2: 0 };
+    document.getElementById("recStartRow").style.display = "none";
+    document.getElementById("recActiveRow").style.display = "flex";
+    const stepEl = document.getElementById("recStep");
+    const btn = document.getElementById("recBtn");
+    stepEl.style.color = phase === "red" ? "var(--red)" : "var(--green)";
+    stepEl.textContent = (phase === "red" ? "빨강" : "초록") + " 측정 중...";
+    btn.textContent = phase === "red" ? "🟢 초록 바뀔 때 누르기" : "🔴 빨강 바뀔 때 누르기";
+    btn.className = phase === "red" ? "sync-btn green" : "sync-btn red";
+    btn.style.cssText = "flex:1;min-height:48px;font-size:14px;";
+    setRecPills(1);
+  }
+  document.getElementById("recStartRed").addEventListener("click", () => beginRec("red"));
+  document.getElementById("recStartGreen").addEventListener("click", () => beginRec("green"));
   document.getElementById("recBtn").addEventListener("click", () => {
     const now = Date.now();
-    const btn = document.getElementById("recBtn"), step = document.getElementById("recStep");
-    if (recState.step === 0) {
-      recState = { step: 1, tRedStart: now, tGreenStart: 0 };
-      step.textContent = "빨강 측정 중..."; btn.textContent = "2) 초록 바뀔 때 탭"; btn.className = "btn warn";
-    } else if (recState.step === 1) {
-      recState.tGreenStart = now; recState.step = 2;
-      step.textContent = "빨강 " + Math.round((now - recState.tRedStart)/1000) + "초 · 초록 측정 중...";
-      btn.textContent = "3) 다시 빨강 될 때 탭"; btn.className = "btn primary";
-    } else {
-      const r = Math.max(10, Math.round((recState.tGreenStart - recState.tRedStart)/1000));
-      const g = Math.max(5, Math.round((now - recState.tGreenStart)/1000));
-      saveCfg(selectedId, r, g, true); saveAnchor(selectedId, "red");
-      recState = { step: 0, tRedStart: 0, tGreenStart: 0 };
-      step.textContent = "저장 완료: " + r + "초 / " + g + "초"; document.getElementById("recTime").textContent = "0.0s";
-      btn.textContent = "1) 빨강 시작할 때 탭";
-      document.getElementById("redInput").value = r; document.getElementById("greenInput").value = g;
+    if (navigator.vibrate) navigator.vibrate(35);
+    const btn = document.getElementById("recBtn"), stepEl = document.getElementById("recStep");
+    if (recState.step === 1) {
+      const firstSec = Math.max(1, Math.round((now - recState.t1) / 1000));
+      recState.t2 = now; recState.step = 2;
+      const nextPhase = recState.firstPhase === "red" ? "green" : "red";
+      stepEl.style.color = nextPhase === "red" ? "var(--red)" : "var(--green)";
+      stepEl.textContent = (recState.firstPhase === "red" ? "빨강 " : "초록 ") + firstSec + "초 · " + (nextPhase === "red" ? "빨강" : "초록") + " 측정 중...";
+      btn.textContent = nextPhase === "red" ? "🟢 다시 초록 될 때 누르기" : "🔴 다시 빨강 될 때 누르기";
+      btn.className = nextPhase === "red" ? "sync-btn green" : "sync-btn red";
+      btn.style.cssText = "flex:1;min-height:48px;font-size:14px;";
+      setRecPills(2);
+    } else if (recState.step === 2) {
+      const d1 = Math.round((recState.t2 - recState.t1) / 1000);
+      const d2 = Math.round((now - recState.t2) / 1000);
+      const r = Math.max(10, recState.firstPhase === "red" ? d1 : d2);
+      const g = Math.max(5, recState.firstPhase === "green" ? d1 : d2);
+      saveCfg(selectedId, r, g, true);
+      saveAnchor(selectedId, recState.firstPhase);
+      document.getElementById("redInput").value = r;
+      document.getElementById("greenInput").value = g;
+      resetRecorderUI("✓ 저장 완료 · 빨강 " + r + "초 / 초록 " + g + "초");
+      setRecPills(3);
+      showToast("주기 저장 완료! (" + r + "초 / " + g + "초)");
       updateUI();
     }
   });
@@ -1540,13 +1624,7 @@
     rebuildOverlays();
     updateUI();
   });
-  document.getElementById("recReset").addEventListener("click", () => {
-    recState = { step: 0, tRedStart: 0, tGreenStart: 0 };
-    document.getElementById("recStep").textContent = "대기 중";
-    document.getElementById("recTime").textContent = "0.0s";
-    document.getElementById("recBtn").textContent = "1) 빨강 시작할 때 탭";
-    document.getElementById("recBtn").className = "btn primary";
-  });
+  document.getElementById("recReset").addEventListener("click", () => resetRecorderUI());
 
   // Add modal (2-point custom line drawing)
   const addSheet = document.getElementById("addSheet");
@@ -1558,12 +1636,14 @@
     const name = document.getElementById("newName").value.trim() || "내 커스텀 횡단보도";
     if (!pendingDrawn || !map) return;
     const g = pendingDrawn;
+    const nr = Number(document.getElementById("newRed").value);
+    const ng = Number(document.getElementById("newGreen").value);
     const cw = {
       id: "custom_" + Date.now(), name, dong: "직접 그림", hasSignal: true, isIntersection: true,
       angle: g.angle, lengthNum: g.lengthNum, p1: g.p1, p2: g.p2,
       lat: Number(g.lat.toFixed(6)), lon: Number(g.lng.toFixed(6)), dist: 0, length: g.lengthNum.toFixed(1) + "m",
-      red: Math.max(10, Number(document.getElementById("newRed").value) || 80),
-      green: Math.max(5, Number(document.getElementById("newGreen").value) || 25), custom: true
+      red: nr >= 10 ? nr : null,
+      green: ng >= 5 ? ng : null, custom: true
     };
     const list = loadCustom(); list.push(cw);
     localStorage.setItem(LS_CUSTOM, JSON.stringify(list));
@@ -1637,14 +1717,16 @@
       .catch(() => showToast("횡단보도 데이터를 불러오지 못했어요"));
     setInterval(updateUI, 500);
 
-    // First-visit intro modal (tap title pill anytime to reopen)
-    const LS_INTRO = "pc_sig_intro_seen_v1";
+    // Intro modal: shown on every visit unless hidden for 24h (tap title pill anytime to reopen)
+    const LS_INTRO_HIDE = "pc_sig_intro_hide_until";
     const introSheet = document.getElementById("introSheet");
-    const closeIntro = () => {
-      localStorage.setItem(LS_INTRO, "1");
-      introSheet.classList.remove("open");
-    };
+    const closeIntro = () => introSheet.classList.remove("open");
     document.getElementById("closeIntro").addEventListener("click", closeIntro);
+    document.getElementById("hideIntro24h").addEventListener("click", () => {
+      localStorage.setItem(LS_INTRO_HIDE, String(Date.now() + 24 * 60 * 60 * 1000));
+      closeIntro();
+      showToast("24시간 동안 소개 창을 숨겼어요");
+    });
     introSheet.addEventListener("click", (e) => { if (e.target === introSheet) closeIntro(); });
     const titlePill = document.querySelector(".title-pill");
     if (titlePill) {
@@ -1652,7 +1734,8 @@
       titlePill.title = "소개 다시 보기";
       titlePill.addEventListener("click", () => introSheet.classList.add("open"));
     }
-    if (localStorage.getItem(LS_INTRO) !== "1") {
+    const hideUntil = Number(localStorage.getItem(LS_INTRO_HIDE) || 0);
+    if (Date.now() >= hideUntil) {
       introSheet.classList.add("open");
     }
   }
