@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>평촌 신호등 · 학의로</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
+<style>
+  :root {
+    --bg: #0b0e12;
+    --casing: #181c21;
+    --casing-edge: #28303a;
+    --lens-bg: #07090b;
+    --text: #f1f4f8;
+    --text-dim: #9aa5b4;
+    --red: #ff4d42;
+    --red-dim: rgba(255, 77, 66, 0.18);
+    --red-glow: rgba(255, 77, 66, 0.48);
+    --green: #2be36d;
+    --green-dim: rgba(43, 227, 109, 0.18);
+    --green-glow: rgba(43, 227, 109, 0.45);
+    --blue: #4e9af1;
+    --amber: #f5b942;
+    --accent: var(--red);
+    --accent-dim: var(--red-dim);
+    --accent-glow: var(--red-glow);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow: hidden;
+  }
+  .view { display: none; width: 100%; height: 100%; }
+  .view.active { display: flex; flex-direction: column; }
+
+  /* Map View */
+  #mapView { position: relative; }
+  #map { flex: 1; width: 100%; height: 100%; background: #0d1116; z-index: 1; }
+
+  /* Darken OSM fallback slightly when VWorld key isn't entered yet */
+  .osm-dark .leaflet-tile-pane { filter: invert(92%) hue-rotate(180deg) brightness(0.88) contrast(0.92); }
+
+  .map-topbar {
+    position: absolute;
+    top: max(12px, env(safe-area-inset-top));
+    left: 12px; right: 12px;
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
+    z-index: 500; pointer-events: none;
+  }
+  .title-pill, .status-badge {
+    pointer-events: auto;
+    background: rgba(15, 19, 24, 0.9);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--casing-edge);
+    border-radius: 16px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  }
+  .title-pill { padding: 8px 14px; }
+  .title-pill h1 { margin: 0; font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
+  .title-pill p { margin: 2px 0 0; font-size: 11px; color: var(--text-dim); }
+  .right-pills { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; }
+  .status-badge {
+    padding: 6px 11px; font-size: 12px; font-weight: 700;
+    color: var(--amber); border-radius: 999px; white-space: nowrap; cursor: pointer;
+  }
+  .status-badge.ok { color: var(--green); border-color: rgba(43,227,109,0.4); }
+
+  .layer-strip {
+    display: flex; gap: 4px; pointer-events: auto;
+    background: rgba(15, 19, 24, 0.9); border: 1px solid var(--casing-edge);
+    padding: 3px; border-radius: 999px;
+  }
+  .layer-btn {
+    border: 0; background: transparent; color: var(--text-dim);
+    font-family: inherit; font-size: 11px; font-weight: 700;
+    padding: 5px 9px; border-radius: 999px; cursor: pointer;
+  }
+  .layer-btn.active { background: #26303c; color: #fff; }
+
+  .map-controls {
+    position: absolute; right: 12px;
+    bottom: calc(84px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; gap: 8px; z-index: 500;
+  }
+  .fab {
+    width: 46px; height: 46px; border-radius: 14px;
+    border: 1px solid var(--casing-edge);
+    background: rgba(18, 22, 28, 0.92);
+    backdrop-filter: blur(8px);
+    color: var(--text); font-size: 18px; font-weight: 700;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+  }
+  .fab:active { transform: scale(0.93); }
+  .fab.gps { background: rgba(19, 36, 56, 0.94); border-color: rgba(78,154,241,0.5); color: #9ecbff; }
+
+  .map-bottom {
+    position: absolute; left: 12px; right: 12px;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    display: flex; gap: 8px; z-index: 500;
+  }
+  .bottom-btn {
+    flex: 1; min-height: 46px; padding: 0 12px;
+    border-radius: 14px; border: 1px solid var(--casing-edge);
+    background: rgba(18, 22, 28, 0.94); backdrop-filter: blur(8px);
+    color: var(--text); font-family: inherit; font-size: 13px; font-weight: 700;
+    cursor: pointer; text-decoration: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  }
+  .bottom-btn.kakao { background: #fee500; border-color: #fee500; color: #191919; }
+
+  .map-toast {
+    position: absolute; left: 50%; bottom: calc(70px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    background: rgba(15, 19, 24, 0.95); border: 1px solid var(--casing-edge);
+    color: #fff; font-size: 12px; font-weight: 600;
+    padding: 8px 14px; border-radius: 999px; z-index: 600;
+    opacity: 0; pointer-events: none; white-space: nowrap; max-width: 92vw;
+    overflow: hidden; text-overflow: ellipsis; transition: opacity 0.2s;
+  }
+  .map-toast.show { opacity: 1; }
+
+  /* Custom Leaflet Signal Pins */
+  .cw-marker-dot {
+    width: 14px; height: 14px; border-radius: 50%;
+    background: #5b6676; border: 2px solid #0e1114;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+  }
+  .cw-marker-dot.named { width: 16px; height: 16px; background: #9aa8b8; }
+  .cw-marker-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 8px; border-radius: 999px;
+    font-family: 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 12px; font-weight: 800; white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.55);
+    transform: translate(-50%, -50%);
+  }
+  .cw-marker-pill.green { background: #0c2416; color: #bfffd5; border: 1.5px solid #2be36d; }
+  .cw-marker-pill.red { background: #2b100e; color: #ffd0cc; border: 1.5px solid #ff4d42; }
+  .cw-marker-pill.soon { animation: blink 0.9s steps(2, start) infinite; }
+  .cw-marker-pill .lamp { width: 8px; height: 8px; border-radius: 50%; }
+  .cw-marker-pill.green .lamp { background: #2be36d; box-shadow: 0 0 8px var(--green-glow); }
+  .cw-marker-pill.red .lamp { background: #ff4d42; box-shadow: 0 0 8px var(--red-glow); }
+
+  .leaflet-control-attribution {
+    background: rgba(11, 14, 18, 0.72) !important;
+    color: #9aa5b4 !important; font-size: 9px !important;
+  }
+  .leaflet-control-attribution a { color: #b7c4d4 !important; }
+
+  /* Sheet Modal */
+  .sheet-bg {
+    position: absolute; inset: 0; background: rgba(0,0,0,0.58);
+    display: none; align-items: flex-end; justify-content: center;
+    padding: 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 800;
+  }
+  .sheet-bg.open { display: flex; }
+  .sheet {
+    width: 100%; max-width: 440px;
+    background: #171c22; border: 1px solid var(--casing-edge);
+    border-radius: 22px; padding: 18px;
+    display: flex; flex-direction: column; gap: 11px;
+  }
+  .sheet h3 { margin: 0; font-size: 16px; }
+  .sheet p { margin: 0; font-size: 12px; color: var(--text-dim); line-height: 1.5; }
+  .sheet input {
+    width: 100%; height: 44px; border-radius: 12px;
+    border: 1px solid #2d3642; background: #0d1014; color: #fff;
+    padding: 0 12px; font-family: inherit; font-size: 14px;
+  }
+  .row { display: flex; gap: 8px; }
+  .btn {
+    flex: 1; min-height: 44px; padding: 0 14px; border-radius: 12px;
+    border: 1px solid var(--casing-edge); background: #232a33; color: #fff;
+    font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+    text-decoration: none; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .btn.primary { background: #184228; border-color: rgba(43,227,109,0.48); color: #c7ffd9; }
+  .btn.warn { background: #3b2c13; border-color: rgba(245,185,66,0.48); color: #ffe3a3; }
+  .btn.kakao { background: #fee500; border-color: #fee500; color: #191919; }
+  .btn.small { flex: 0 0 auto; min-width: 44px; padding: 0 10px; }
+
+  /* Detail View */
+  #detailView {
+    overflow-y: auto; -webkit-overflow-scrolling: touch;
+    background: #0e1114; padding: 14px 16px calc(28px + env(safe-area-inset-bottom));
+    align-items: center;
+  }
+  .detail-inner { width: 100%; max-width: 820px; display: grid; grid-template-columns: 1fr; gap: 14px; }
+  @media (min-width: 760px) { .detail-inner { grid-template-columns: 400px 1fr; gap: 20px; align-items: start; } }
+  .col { display: flex; flex-direction: column; gap: 14px; }
+  .detail-top { display: flex; justify-content: space-between; align-items: center; }
+  .housing {
+    background: linear-gradient(180deg, #1d2228 0%, #14181d 100%);
+    border: 2px solid var(--casing-edge); border-radius: 28px;
+    padding: 18px 16px 20px; display: flex; flex-direction: column; gap: 14px;
+  }
+  .housing.green { --accent: var(--green); --accent-dim: var(--green-dim); --accent-glow: var(--green-glow); }
+  .housing.red { --accent: var(--red); --accent-dim: var(--red-dim); --accent-glow: var(--red-glow); }
+  .lens {
+    background: radial-gradient(circle at 50% 42%, var(--accent-dim) 0%, rgba(7,9,11,0.94) 64%), var(--lens-bg);
+    border: 1px solid #232830; border-radius: 22px; padding: 22px 14px 18px;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+  }
+  .sig-row { display: flex; align-items: center; justify-content: center; gap: 18px; width: 100%; }
+  .lamp-box {
+    width: 84px; height: 102px; border-radius: 16px; background: #0c0f12;
+    border: 1px solid #20252c; display: flex; align-items: center; justify-content: center;
+  }
+  .lamp-svg { width: 62px; height: 78px; filter: drop-shadow(0 0 10px var(--accent-glow)); }
+  .digits {
+    font-family: 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 58px; font-weight: 800; line-height: 1.05;
+    color: var(--accent); text-shadow: 0 0 18px var(--accent-glow);
+  }
+  .housing.soon .lamp-svg, .housing.soon .digits { animation: blink 0.9s steps(2, start) infinite; }
+  @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0.4; } }
+  .bar-track { width: 100%; height: 10px; border-radius: 999px; background: #171b20; overflow: hidden; }
+  .bar-fill { height: 100%; background: var(--accent); box-shadow: 0 0 10px var(--accent-glow); }
+  .panel {
+    background: var(--casing); border: 1px solid var(--casing-edge);
+    border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px;
+  }
+  .panel h2 { margin: 0; font-size: 15px; display: flex; justify-content: space-between; }
+  .hint { margin: 0; font-size: 13px; color: var(--text-dim); line-height: 1.5; }
+  .sync-btn {
+    flex: 1; min-height: 54px; border-radius: 16px; border: 1px solid;
+    font-family: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+  }
+  .sync-btn.green { background: #102a1a; border-color: rgba(43,227,109,0.45); color: #b7ffcf; }
+  .sync-btn.red { background: #2c1312; border-color: rgba(255,77,66,0.45); color: #ffc5c0; }
+  .dur-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .dur-box { background: var(--lens-bg); border: 1px solid #242a32; border-radius: 14px; padding: 10px; }
+  .dur-box label { display: block; font-size: 12px; color: var(--text-dim); margin-bottom: 6px; }
+  .stepper { display: flex; gap: 6px; }
+  .stepper input {
+    width: 100%; min-width: 0; height: 42px; border-radius: 10px;
+    border: 1px solid #2b323b; background: #14181d; color: #fff;
+    text-align: center; font-weight: 700; font-size: 15px;
+  }
+</style>
+</head>
+<body>
+
+<section id="mapView" class="view active">
+  <div class="map-topbar">
+    <div class="title-pill">
+      <h1>평촌 신호등 · 학의로</h1>
+      <p id="mapSubtitle">안양시 실제 횡단보도 75곳 · 핀을 눌러 크게 보기</p>
+    </div>
+    <div class="right-pills">
+      <div id="countBadge" class="status-badge">보정 0/75</div>
+      <div class="layer-strip">
+        <button class="layer-btn active" data-layer="midnight" type="button">야간</button>
+        <button class="layer-btn" data-layer="Base" type="button">일반</button>
+        <button class="layer-btn" data-layer="Satellite" type="button">위성</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="map"></div>
+
+  <div class="map-controls">
+    <button id="btnKey" class="fab" type="button" title="브이월드 키 설정">⚙</button>
+    <button id="btnHome" class="fab" type="button" title="한가람한양 중심">⌂</button>
+    <button id="btnGps" class="fab gps" type="button" title="내 위치">◎</button>
+  </div>
+
+  <div id="mapToast" class="map-toast"></div>
+
+  <div class="map-bottom">
+    <button id="btnOpenAdd" class="bottom-btn" type="button">+ 건널목 추가</button>
+    <a class="bottom-btn kakao" href="https://map.kakao.com/link/map/%ED%95%9C%EA%B0%80%EB%9E%8C%ED%95%9C%EC%96%91%20(%ED%95%99%EC%9D%98%EB%A1%9C%20120),37.399551,126.953433">카카오맵 열기</a>
+  </div>
+
+  <!-- VWorld Key Modal -->
+  <div id="keySheet" class="sheet-bg">
+    <div class="sheet">
+      <h3>국토부 브이월드(VWorld) API 키</h3>
+      <p>
+        무료 키를 입력하면 이 브라우저에 저장되고, 국토부 브이월드 야간·일반·위성 지도로 바로 바뀌어요.
+        도메인 등록 주소는 <b>https://channi47.github.io</b> 로 넣으시면 됩니다.
+        (키가 없을 때는 OpenStreetMap 지도로 자동 표시돼요.)
+      </p>
+      <input id="vworldKeyInput" type="text" placeholder="VWorld 인증키 붙여넣기">
+      <div class="row">
+        <button id="closeKey" class="btn" type="button">닫기</button>
+        <button id="clearKey" class="btn" type="button">초기화</button>
+        <button id="saveKey" class="btn primary" type="button">적용</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Crosswalk Modal -->
+  <div id="addSheet" class="sheet-bg">
+    <div class="sheet">
+      <h3>새 건널목 추가 (현재 지도 중심)</h3>
+      <input id="newName" type="text" placeholder="이름 (예: 평촌역 2번출구 앞)">
+      <div class="dur-grid">
+        <input id="newRed" type="number" min="10" max="300" value="90" placeholder="빨강 초">
+        <input id="newGreen" type="number" min="5" max="180" value="30" placeholder="초록 초">
+      </div>
+      <div class="row">
+        <button id="cancelAdd" class="btn" type="button">취소</button>
+        <button id="saveAdd" class="btn primary" type="button">추가</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="detailView" class="view">
+  <div class="detail-inner">
+    <div class="col">
+      <div class="detail-top">
+        <button id="btnBack" class="btn small" type="button" style="flex:0 0 auto;padding:0 14px;">← 지도로</button>
+        <span id="detailBadge" class="status-badge">보정 전</span>
+      </div>
+
+      <section id="housing" class="housing red">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:0 4px;">
+          <strong id="cwTitle" style="font-size:18px;">학의로 · 관악대로 진입</strong>
+          <span id="cwSpec" style="font-size:12px;color:var(--text-dim);">길이 16.7m</span>
+        </div>
+        <div class="lens">
+          <div class="sig-row">
+            <div class="lamp-box">
+              <svg class="lamp-svg" viewBox="0 0 64 80">
+                <g id="iconRed" fill="#ff4d42">
+                  <circle cx="32" cy="14" r="7.5"/><rect x="23" y="25" width="18" height="23" rx="6"/>
+                  <rect x="16" y="27" width="6" height="21" rx="3"/><rect x="42" y="27" width="6" height="21" rx="3"/>
+                  <rect x="24" y="48" width="6.5" height="22" rx="3.2"/><rect x="33.5" y="48" width="6.5" height="22" rx="3.2"/>
+                </g>
+                <g id="iconGreen" fill="#2be36d" style="display:none">
+                  <circle cx="35" cy="13" r="7"/><path d="M29 24 L40 24 L43 44 L31 46 Z"/>
+                  <path d="M30 26 L18 35" stroke="#2be36d" stroke-width="6" stroke-linecap="round"/>
+                  <path d="M40 27 L50 38" stroke="#2be36d" stroke-width="6" stroke-linecap="round"/>
+                  <path d="M32 45 L21 68" stroke="#2be36d" stroke-width="7" stroke-linecap="round"/>
+                  <path d="M40 44 L47 67" stroke="#2be36d" stroke-width="7" stroke-linecap="round"/>
+                </g>
+              </svg>
+            </div>
+            <div>
+              <div id="phaseLabel" style="font-size:14px;font-weight:700;color:var(--accent);">지금 빨강</div>
+              <div id="timerDigits" class="digits">0:00</div>
+              <div id="timerNext" style="font-size:13px;color:var(--text-dim);">초록까지</div>
+            </div>
+          </div>
+          <div class="bar-track"><div id="barFill" class="bar-fill" style="width:50%;"></div></div>
+          <div style="width:100%;display:flex;justify-content:space-between;font-size:12px;color:var(--text-dim);">
+            <span id="cycleText">빨강 90초 / 초록 30초</span>
+            <span id="anchorText">미보정</span>
+          </div>
+        </div>
+        <div class="row">
+          <button id="btnSyncGreen" class="sync-btn green" type="button">🟢 지금 초록 바뀜</button>
+          <button id="btnSyncRed" class="sync-btn red" type="button">🔴 지금 빨강 바뀜</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="panel">
+        <h2><span>휴가 때 한 번만 주기 재기</span><span style="font-size:12px;color:var(--text-dim);">자동 저장</span></h2>
+        <p class="hint">색이 바뀔 때마다 누르면 빨강·초록 초를 자동으로 재서 저장하고, 지도 위에도 신호등과 남은 시간이 바로 떠요.</p>
+        <div style="background:var(--lens-bg);border:1px solid #242a32;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;">
+            <span id="recStep" style="font-size:13px;font-weight:600;color:var(--amber);">대기 중</span>
+            <span id="recTime" style="font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;">0.0s</span>
+          </div>
+          <div class="row">
+            <button id="recBtn" class="btn primary" type="button">1) 빨강 시작할 때 탭</button>
+            <button id="recReset" class="btn small" type="button">초기화</button>
+          </div>
+        </div>
+        <div class="dur-grid">
+          <div class="dur-box">
+            <label for="redInput">빨강 길이 (초)</label>
+            <div class="stepper">
+              <button class="btn small" data-step="red" data-delta="-5" type="button">-5</button>
+              <input id="redInput" type="number" min="10" max="300" value="90">
+              <button class="btn small" data-step="red" data-delta="5" type="button">+5</button>
+            </div>
+          </div>
+          <div class="dur-box">
+            <label for="greenInput">초록 길이 (초)</label>
+            <div class="stepper">
+              <button class="btn small" data-step="green" data-delta="-5" type="button">-5</button>
+              <input id="greenInput" type="number" min="5" max="180" value="30">
+              <button class="btn small" data-step="green" data-delta="5" type="button">+5</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2><span id="cwPlaceTitle">카카오맵으로 열기</span><span id="cwIdTag" style="font-size:12px;color:var(--text-dim);"></span></h2>
+        <p id="cwCoords" class="hint"></p>
+        <div class="row">
+          <a id="kakaoMapLink" class="btn kakao" target="_blank" rel="noopener">카카오맵 위치</a>
+          <a id="kakaoRouteLink" class="btn" target="_blank" rel="noopener">길찾기</a>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+(function() {
+  const HOME = [37.399551, 126.953433];
+  const LS_VWORLD = "pc_sig_vworld_key";
+  const LS_CUSTOM = "pc_sig_custom_list";
+  const cfgKey = id => "pc_sig_cfg_" + id;
+  const anchorKey = id => "pc_sig_anchor_" + id;
+
+  // Support optional ?key=... query param on first load
+  const urlKey = new URLSearchParams(location.search).get("key");
+  if (urlKey) { localStorage.setItem(LS_VWORLD, urlKey.trim()); }
+
+  let vworldKey = localStorage.getItem(LS_VWORLD) || "";
+  let currentLayerName = "midnight";
+  let tileLayer = null;
+  let allCrosswalks = [];
+  let markers = {};
+  let userMarker = null;
+  let selectedId = null;
+  let recState = { step: 0, tRedStart: 0, tGreenStart: 0 };
+
+  const map = L.map("map", { zoomControl: false, attributionControl: true }).setView(HOME, 17);
+
+  function setBaseLayer(layerName) {
+    currentLayerName = layerName;
+    if (tileLayer) map.removeLayer(tileLayer);
+    const mapEl = document.getElementById("map");
+    if (vworldKey) {
+      mapEl.classList.remove("osm-dark");
+      const ext = layerName === "Satellite" ? "jpeg" : "png";
+      tileLayer = L.tileLayer(
+        "https://api.vworld.kr/req/wmts/1.0.0/" + encodeURIComponent(vworldKey) + "/" + layerName + "/{z}/{y}/{x}." + ext,
+        {
+          minZoom: 6, maxZoom: layerName === "midnight" ? 18 : 19,
+          attribution: "© 국토교통부 브이월드(VWorld) | 안양시 횡단보도 현황(2026-08-26)"
+        }
+      ).addTo(map);
+    } else {
+      mapEl.classList.toggle("osm-dark", layerName === "midnight");
+      tileLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "© OpenStreetMap (⚙에서 브이월드 무료 키 등록 가능) | 안양시 횡단보도 현황"
+      }).addTo(map);
+    }
+    document.querySelectorAll(".layer-btn").forEach(b => b.classList.toggle("active", b.dataset.layer === layerName));
+  }
+  setBaseLayer("midnight");
+
+  // Home marker
+  L.circleMarker(HOME, {
+    radius: 7, fillColor: "#f5b942", fillOpacity: 1, color: "#0b0e12", weight: 2
+  }).addTo(map).bindTooltip("한가람한양 (학의로 120)", { direction: "top" });
+
+  function showToast(msg) {
+    const el = document.getElementById("mapToast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove("show"), 2600);
+  }
+
+  function loadCustom() {
+    try { const a = JSON.parse(localStorage.getItem(LS_CUSTOM) || "[]"); return Array.isArray(a) ? a : []; } catch { return []; }
+  }
+  function loadCfg(cw) {
+    try {
+      const o = JSON.parse(localStorage.getItem(cfgKey(cw.id)) || "null");
+      if (o && o.red >= 10 && o.green >= 5) return o;
+    } catch {}
+    return { red: cw.red || 90, green: cw.green || 30, measured: false };
+  }
+  function saveCfg(id, red, green, measured) {
+    localStorage.setItem(cfgKey(id), JSON.stringify({ red: Math.round(red), green: Math.round(green), measured: !!measured }));
+  }
+  function loadAnchor(id) {
+    try {
+      const o = JSON.parse(localStorage.getItem(anchorKey(id)) || "null");
+      if (o && typeof o.ts === "number") return o;
+    } catch {}
+    return null;
+  }
+  function saveAnchor(id, phase) {
+    localStorage.setItem(anchorKey(id), JSON.stringify({ phase, ts: Date.now() }));
+  }
+
+  function computeState(cw, now) {
+    const cfg = loadCfg(cw);
+    const anchor = loadAnchor(cw.id);
+    const total = cfg.red + cfg.green;
+    const baseTs = anchor ? anchor.ts : new Date().setHours(0, 0, 0, 0);
+    const basePhase = anchor ? anchor.phase : "red";
+    const elapsed = Math.max(0, (now - baseTs) / 1000) % total;
+    if (basePhase === "red") {
+      return elapsed < cfg.red
+        ? { cfg, anchor, phase: "red", remaining: cfg.red - elapsed, duration: cfg.red }
+        : { cfg, anchor, phase: "green", remaining: total - elapsed, duration: cfg.green };
+    }
+    return elapsed < cfg.green
+      ? { cfg, anchor, phase: "green", remaining: cfg.green - elapsed, duration: cfg.green }
+      : { cfg, anchor, phase: "red", remaining: total - elapsed, duration: cfg.red };
+  }
+
+  function fmtMMSS(sec) {
+    const s = Math.max(0, Math.ceil(sec));
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+
+  function makeIcon(cw, st) {
+    if (st.anchor) {
+      const soon = st.remaining <= 5 ? " soon" : "";
+      const html = "<div class='cw-marker-pill " + st.phase + soon + "'><span class='lamp'></span><span>" + fmtMMSS(st.remaining) + "</span></div>";
+      return L.divIcon({ html, className: "", iconSize: [0, 0], iconAnchor: [0, 0] });
+    }
+    const cls = "cw-marker-dot" + (cw.name && !cw.name.includes("건널목 ") ? " named" : "");
+    return L.divIcon({ html: "<div class='" + cls + "'></div>", className: "", iconSize: [14, 14], iconAnchor: [7, 7] });
+  }
+
+  function rebuildMarkers() {
+    Object.values(markers).forEach(m => map.removeLayer(m));
+    markers = {};
+    const now = Date.now();
+    allCrosswalks.forEach(cw => {
+      if (!cw.lat || !cw.lon) return;
+      const st = computeState(cw, now);
+      const m = L.marker([cw.lat, cw.lon], { icon: makeIcon(cw, st) }).addTo(map);
+      m.on("click", () => openDetail(cw.id));
+      markers[cw.id] = m;
+    });
+  }
+
+  function updateUI() {
+    const now = Date.now();
+    let calCount = 0;
+    allCrosswalks.forEach(cw => {
+      const st = computeState(cw, now);
+      if (st.anchor) calCount++;
+      if (markers[cw.id]) markers[cw.id].setIcon(makeIcon(cw, st));
+    });
+    const badge = document.getElementById("countBadge");
+    badge.textContent = "보정 " + calCount + "/" + allCrosswalks.length;
+    badge.classList.toggle("ok", calCount > 0);
+
+    if (selectedId && document.getElementById("detailView").classList.contains("active")) {
+      const cw = allCrosswalks.find(c => c.id === selectedId);
+      if (!cw) return;
+      const st = computeState(cw, now);
+      const h = document.getElementById("housing");
+      h.className = "housing " + st.phase + (st.remaining <= 5 ? " soon" : "");
+      document.getElementById("iconRed").style.display = st.phase === "red" ? "block" : "none";
+      document.getElementById("iconGreen").style.display = st.phase === "green" ? "block" : "none";
+      document.getElementById("phaseLabel").textContent = st.phase === "green" ? "지금 초록" : "지금 빨강";
+      document.getElementById("timerNext").textContent = st.phase === "green" ? "빨강까지" : "초록까지";
+      document.getElementById("timerDigits").textContent = fmtMMSS(st.remaining);
+      document.getElementById("barFill").style.width = Math.max(0, Math.min(100, (st.remaining / st.duration) * 100)) + "%";
+      document.getElementById("cycleText").textContent = "빨강 " + st.cfg.red + "초 / 초록 " + st.cfg.green + "초";
+      document.getElementById("anchorText").textContent = st.anchor ? "보정됨" : "미보정";
+      const db = document.getElementById("detailBadge");
+      db.textContent = st.anchor ? (st.cfg.measured ? "실측 + 보정됨" : "시간 보정됨") : "보정 전";
+      db.classList.toggle("ok", !!st.anchor);
+    }
+
+    if (recState.step === 1) document.getElementById("recTime").textContent = ((now - recState.tRedStart) / 1000).toFixed(1) + "s";
+    else if (recState.step === 2) document.getElementById("recTime").textContent = ((now - recState.tGreenStart) / 1000).toFixed(1) + "s";
+  }
+
+  function openDetail(id) {
+    selectedId = id;
+    const cw = allCrosswalks.find(c => c.id === id);
+    if (!cw) return;
+    const cfg = loadCfg(cw);
+    document.getElementById("cwTitle").textContent = cw.name;
+    document.getElementById("cwSpec").textContent = cw.length ? ("길이 " + cw.length + " · " + cw.dist + "m") : "직접 추가";
+    document.getElementById("redInput").value = cfg.red;
+    document.getElementById("greenInput").value = cfg.green;
+    document.getElementById("cwPlaceTitle").textContent = cw.name;
+    document.getElementById("cwIdTag").textContent = "ID " + cw.id;
+    document.getElementById("cwCoords").textContent = (cw.dong || "안양시") + " · " + cw.lat.toFixed(6) + ", " + cw.lon.toFixed(6);
+    document.getElementById("kakaoMapLink").href = "https://map.kakao.com/link/map/" + encodeURIComponent(cw.name) + "," + cw.lat + "," + cw.lon;
+    document.getElementById("kakaoRouteLink").href = "https://map.kakao.com/link/to/" + encodeURIComponent(cw.name) + "," + cw.lat + "," + cw.lon;
+    document.getElementById("mapView").classList.remove("active");
+    document.getElementById("detailView").classList.add("active");
+    updateUI();
+  }
+
+  // Events
+  document.getElementById("btnBack").addEventListener("click", () => {
+    document.getElementById("detailView").classList.remove("active");
+    document.getElementById("mapView").classList.add("active");
+    setTimeout(() => map.invalidateSize(), 60);
+    updateUI();
+  });
+  document.querySelectorAll(".layer-btn").forEach(b => b.addEventListener("click", () => setBaseLayer(b.dataset.layer)));
+  document.getElementById("btnHome").addEventListener("click", () => map.setView(HOME, 17));
+  document.getElementById("btnGps").addEventListener("click", () => {
+    if (!navigator.geolocation) return showToast("이 기기에서 GPS를 지원하지 않아요");
+    showToast("내 위치 확인 중...");
+    navigator.geolocation.getCurrentPosition(pos => {
+      const ll = [pos.coords.latitude, pos.coords.longitude];
+      if (!userMarker) {
+        userMarker = L.circleMarker(ll, { radius: 8, fillColor: "#4e9af1", fillOpacity: 1, color: "#fff", weight: 3 }).addTo(map);
+      } else { userMarker.setLatLng(ll); }
+      map.setView(ll, 17);
+      showToast("내 위치로 이동했어요!");
+    }, () => showToast("위치 권한을 허용해 주세요."), { enableHighAccuracy: true, timeout: 8000 });
+  });
+
+  document.getElementById("btnSyncGreen").addEventListener("click", () => { saveAnchor(selectedId, "green"); updateUI(); });
+  document.getElementById("btnSyncRed").addEventListener("click", () => { saveAnchor(selectedId, "red"); updateUI(); });
+
+  function applyManual() {
+    const r = Math.max(10, Math.min(300, Number(document.getElementById("redInput").value) || 90));
+    const g = Math.max(5, Math.min(180, Number(document.getElementById("greenInput").value) || 30));
+    document.getElementById("redInput").value = r; document.getElementById("greenInput").value = g;
+    saveCfg(selectedId, r, g, true); updateUI();
+  }
+  document.getElementById("redInput").addEventListener("change", applyManual);
+  document.getElementById("greenInput").addEventListener("change", applyManual);
+  document.querySelectorAll("[data-step]").forEach(b => b.addEventListener("click", () => {
+    const el = document.getElementById(b.dataset.step === "red" ? "redInput" : "greenInput");
+    el.value = Number(el.value) + Number(b.dataset.delta); applyManual();
+  }));
+
+  document.getElementById("recBtn").addEventListener("click", () => {
+    const now = Date.now();
+    const btn = document.getElementById("recBtn"), step = document.getElementById("recStep");
+    if (recState.step === 0) {
+      recState = { step: 1, tRedStart: now, tGreenStart: 0 };
+      step.textContent = "빨강 측정 중..."; btn.textContent = "2) 초록 바뀔 때 탭"; btn.className = "btn warn";
+    } else if (recState.step === 1) {
+      recState.tGreenStart = now; recState.step = 2;
+      step.textContent = "빨강 " + Math.round((now - recState.tRedStart)/1000) + "초 · 초록 측정 중...";
+      btn.textContent = "3) 다시 빨강 될 때 탭"; btn.className = "btn primary";
+    } else {
+      const r = Math.max(10, Math.round((recState.tGreenStart - recState.tRedStart)/1000));
+      const g = Math.max(5, Math.round((now - recState.tGreenStart)/1000));
+      saveCfg(selectedId, r, g, true); saveAnchor(selectedId, "red");
+      recState = { step: 0, tRedStart: 0, tGreenStart: 0 };
+      step.textContent = "저장 완료: " + r + "초 / " + g + "초"; document.getElementById("recTime").textContent = "0.0s";
+      btn.textContent = "1) 빨강 시작할 때 탭";
+      document.getElementById("redInput").value = r; document.getElementById("greenInput").value = g;
+      updateUI();
+    }
+  });
+  document.getElementById("recReset").addEventListener("click", () => {
+    recState = { step: 0, tRedStart: 0, tGreenStart: 0 };
+    document.getElementById("recStep").textContent = "대기 중";
+    document.getElementById("recTime").textContent = "0.0s";
+    document.getElementById("recBtn").textContent = "1) 빨강 시작할 때 탭";
+    document.getElementById("recBtn").className = "btn primary";
+  });
+
+  // Key modal
+  const keySheet = document.getElementById("keySheet");
+  document.getElementById("btnKey").addEventListener("click", () => {
+    document.getElementById("vworldKeyInput").value = vworldKey;
+    keySheet.classList.add("open");
+  });
+  document.getElementById("closeKey").addEventListener("click", () => keySheet.classList.remove("open"));
+  document.getElementById("clearKey").addEventListener("click", () => {
+    vworldKey = ""; localStorage.removeItem(LS_VWORLD);
+    setBaseLayer(currentLayerName); keySheet.classList.remove("open"); showToast("브이월드 키를 지웠어요 (OSM 전환)");
+  });
+  document.getElementById("saveKey").addEventListener("click", () => {
+    vworldKey = document.getElementById("vworldKeyInput").value.trim();
+    if (vworldKey) localStorage.setItem(LS_VWORLD, vworldKey);
+    else localStorage.removeItem(LS_VWORLD);
+    setBaseLayer(currentLayerName); keySheet.classList.remove("open");
+    showToast(vworldKey ? "브이월드 지도로 전환했어요!" : "OSM 지도로 표시해요");
+  });
+
+  // Add crosswalk modal
+  const addSheet = document.getElementById("addSheet");
+  document.getElementById("btnOpenAdd").addEventListener("click", () => addSheet.classList.add("open"));
+  document.getElementById("cancelAdd").addEventListener("click", () => addSheet.classList.remove("open"));
+  document.getElementById("saveAdd").addEventListener("click", () => {
+    const name = document.getElementById("newName").value.trim();
+    if (!name) return;
+    const c = map.getCenter();
+    const cw = {
+      id: "custom_" + Date.now(), name, dong: "사용자 추가",
+      lat: Number(c.lat.toFixed(6)), lon: Number(c.lng.toFixed(6)),
+      red: Math.max(10, Number(document.getElementById("newRed").value) || 90),
+      green: Math.max(5, Number(document.getElementById("newGreen").value) || 30)
+    };
+    const list = loadCustom(); list.push(cw);
+    localStorage.setItem(LS_CUSTOM, JSON.stringify(list));
+    allCrosswalks.push(cw); rebuildMarkers();
+    document.getElementById("newName").value = "";
+    addSheet.classList.remove("open");
+    openDetail(cw.id);
+  });
+
+  // Load real Anyang crosswalks JSON
+  fetch("crosswalks.json")
+    .then(r => r.json())
+    .then(data => {
+      allCrosswalks = data.concat(loadCustom());
+      document.getElementById("mapSubtitle").textContent = "안양시 실제 횡단보도 " + allCrosswalks.length + "곳 · 핀을 눌러 크게 보기";
+      rebuildMarkers();
+      updateUI();
+    })
+    .catch(() => showToast("횡단보도 데이터를 불러오지 못했어요"));
+
+  setInterval(updateUI, 500);
+})();
+</script>
+</body>
+</html>
