@@ -425,7 +425,10 @@
       <span id="liveDot" title="실시간 동기화 연결 중" style="width:7px;height:7px;border-radius:50%;background:#64748b;display:inline-block;transition:background-color 0.3s,box-shadow 0.3s;"></span>
     </div>
     <div class="right-pills">
-      <div class="legend-pill" title="초록 / 빨강 / 기본값"><span class="legend-dot g"></span><span class="legend-dot r"></span><span class="legend-dot u"></span></div>
+      <div class="legend-pill" title="보행(원형) · 차량(사각)" style="gap:7px;font-size:10px;font-weight:700;color:#cbd5e1;padding:0 9px;">
+        <span style="display:inline-flex;align-items:center;gap:3px;"><span style="width:7px;height:7px;border-radius:50%;background:#2be36d;display:inline-block;"></span>보행</span>
+        <span style="display:inline-flex;align-items:center;gap:3px;"><span style="width:7px;height:7px;border-radius:2px;background:#38bdf8;display:inline-block;"></span>차량</span>
+      </div>
       <div class="layer-strip">
         <button class="layer-btn active" data-type="ROADMAP" type="button">지도</button>
         <button class="layer-btn" data-type="HYBRID" type="button">스카이뷰</button>
@@ -460,6 +463,7 @@
       <div style="min-width:0;flex:1;">
         <div style="display:flex;align-items:center;gap:6px;">
           <div id="psTitle" class="ps-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">평촌교 · 학의로 (남)</div>
+          <span class="ps-badge" style="background:rgba(43,227,109,0.14);color:#8dffb5;border:1px solid rgba(43,227,109,0.32);">보행</span>
           <span id="psKindBadge" class="ps-badge inter">교차로</span>
         </div>
         <div id="psMeta" class="ps-meta">달안동 · 길이 31.5m</div>
@@ -631,13 +635,14 @@
     <div style="min-width:0;flex:1;">
       <div style="display:flex;align-items:center;gap:6px;">
         <div id="lsTitle" class="ps-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">울산 교차로</div>
-        <span class="ps-badge ok" style="background:rgba(43,227,109,0.16);color:#8dffb5;border:1px solid rgba(43,227,109,0.35);">실시간</span>
+        <span id="lsTypeBadge" class="ps-badge" style="background:rgba(56,189,248,0.16);color:#7dd3fc;border:1px solid rgba(56,189,248,0.38);">차량</span>
+        <span class="ps-badge ok" style="background:rgba(43,227,109,0.14);color:#8dffb5;border:1px solid rgba(43,227,109,0.32);">실시간</span>
       </div>
       <div id="lsMeta" class="ps-meta">울산광역시 · 갱신 대기</div>
     </div>
     <button id="lsClose" class="ps-gear-btn" type="button">닫기</button>
   </div>
-  <div id="lsDirs" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px;"></div>
+  <div id="lsDirs" style="display:flex;flex-direction:column;gap:10px;margin-top:8px;"></div>
 </div>
 
 <!-- Top-level Toast (always visible above map, settings, and all popups) -->
@@ -654,9 +659,9 @@
       </div>
     </div>
     <div style="display:flex;flex-direction:column;gap:9px;background:var(--lens-bg);border:1px solid #242a32;border-radius:14px;padding:12px 13px;font-size:13px;line-height:1.45;">
-      <div><strong style="color:#8dffb5;">● 신호 확인</strong> · 초록/빨강 횡단보도를 누르면 남은 시간이 크게 보여요.</div>
-      <div><strong style="color:#ffe57f;">⚙ 함께 맞추기</strong> · <b>설정</b>에서 지금 색을 누르면 모든 기기에 바로 공유돼요.</div>
-      <div><strong style="color:#9ecbff;">⏱ 자동 기억</strong> · 출근·낮·퇴근·심야 시간대를 알아서 나눠 저장해요.</div>
+      <div><strong style="color:#8dffb5;">● 보행자 신호</strong> · 줄무늬 횡단보도와 원형 배지로 표시해요.</div>
+      <div><strong style="color:#7dd3fc;">■ 차량 신호</strong> · 실선 도로 바와 사각 배지(직진·좌회전)로 따로 표시해요.</div>
+      <div><strong style="color:#ffe57f;">⚙ 함께 맞추기</strong> · <b>설정</b>에서 지금 색을 누르면 모든 기기에 공유돼요.</div>
     </div>
     <div style="font-size:11.5px;color:var(--text-dim);text-align:center;">
       회색 횡단보도는 아직 측정 전이에요.
@@ -1836,13 +1841,17 @@
       for (const d of ULSAN_DIRS) {
         const pStts = item[d.k + "PdsgSttsNm"], pMs = item[d.k + "PdsgRmndCs"];
         const sStts = item[d.k + "StsgSttsNm"], sMs = item[d.k + "StsgRmndCs"];
+        const lStts = item[d.k + "LtsgSttsNm"], lMs = item[d.k + "LtsgRmndCs"];
         const useP = pStts && pMs != null && !Number.isNaN(Number(pMs)) && Number(pMs) > 0;
         const useS = sStts && sMs != null && !Number.isNaN(Number(sMs)) && Number(sMs) > 0;
-        if (!useP && !useS) continue;
-        const stts = useP ? pStts : sStts;
-        const rawMs = Number(useP ? pMs : sMs);
+        const useL = lStts && lMs != null && !Number.isNaN(Number(lMs)) && Number(lMs) > 0;
+        if (!useP && !useS && !useL) continue;
+        const primaryType = useP ? "ped" : "car";
+        const stts = useP ? pStts : (useS ? sStts : lStts);
+        const rawMs = Number(useP ? pMs : (useS ? sMs : lMs));
+        const kind = useP ? "보행" : (useS ? "직진" : "좌회전");
         const isGreen = String(stts).toLowerCase().includes("allowed") || String(stts).toLowerCase().includes("green");
-        out.push({ d, kind: useP ? "보행" : "직진", isGreen, rawMs });
+        out.push({ d, primaryType, kind, isGreen, rawMs, hasPed: !!useP, hasCar: !!(useS || useL) });
       }
       return out;
     }
@@ -1852,14 +1861,16 @@
     }
     function pickLiveSignal(item) {
       if (!item) return null;
-      // Prefer pedestrian signal (Pdsg), fallback straight signal (Stsg)
-      for (const sig of ["Pdsg", "Stsg"]) {
+      // Prefer pedestrian signal (Pdsg), fallback vehicle straight (Stsg), then left-turn (Ltsg)
+      for (const sig of ["Pdsg", "Stsg", "Ltsg"]) {
         for (const d of ULSAN_DIRS) {
           const stts = item[d.k + sig + "SttsNm"];
           const rawMs = item[d.k + sig + "RmndCs"];
           if (stts && rawMs != null && !Number.isNaN(Number(rawMs)) && Number(rawMs) > 0) {
             const isGreen = String(stts).toLowerCase().includes("allowed") || String(stts).toLowerCase().includes("green");
-            return { dir: d.label, kind: sig === "Pdsg" ? "보행" : "직진", isGreen, rawMs: Number(rawMs) };
+            const isPed = sig === "Pdsg";
+            const kind = isPed ? "보행" : (sig === "Stsg" ? "직진" : "좌회전");
+            return { dir: d.label, isPed, kind, isGreen, rawMs: Number(rawMs) };
           }
         }
       }
@@ -1939,18 +1950,20 @@
             activeKeys[dk] = true;
             drawnCount++;
             const sec = liveRemainingSec(sig.rawMs);
+            const isPed = sig.primaryType === "ped";
             const col = sig.isGreen ? "#16b857" : "#e03b31";
-            const dashCol = sig.isGreen ? "#eafff1" : "#ffeceb";
+            const innerCol = isPed ? (sig.isGreen ? "#eafff1" : "#ffeceb") : (sig.isGreen ? "#2be36d" : "#ff4d42");
             const badgeCol = sig.isGreen ? "#2be36d" : "#ff4d42";
+            const borderCol = isPed ? badgeCol : "#38bdf8";
             if (!entry.stripes[dk]) {
               const base = new kakao.maps.Polyline({
-                path: cwInfo.path, strokeWeight: 9, strokeColor: col, strokeOpacity: 0.92, strokeStyle: "solid", zIndex: 14
+                path: cwInfo.path, strokeWeight: isPed ? 9 : 8, strokeColor: isPed ? col : "#0f172a", strokeOpacity: 0.92, strokeStyle: "solid", zIndex: 14
               });
               const dash = new kakao.maps.Polyline({
-                path: cwInfo.path, strokeWeight: 5.5, strokeColor: dashCol, strokeOpacity: 0.95, strokeStyle: "shortdash", zIndex: 15
+                path: cwInfo.path, strokeWeight: isPed ? 5.5 : 4.5, strokeColor: innerCol, strokeOpacity: 0.95, strokeStyle: isPed ? "shortdash" : "solid", zIndex: 15
               });
               const lblEl = document.createElement("div");
-              lblEl.style.cssText = "padding:2px 5px;border-radius:999px;background:rgba(15,19,24,0.92);border:1.5px solid " + badgeCol + ";color:" + badgeCol + ";font-size:10px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.45);";
+              lblEl.style.cssText = "display:inline-flex;align-items:center;gap:3px;padding:2px 5px;background:rgba(15,19,24,0.94);font-size:10px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.45);border:1.5px solid " + borderCol + ";border-radius:" + (isPed ? "999px" : "5px") + ";";
               lblEl.addEventListener("click", (e) => { e.stopPropagation(); openLiveSheet(ix.crsrdId); });
               kakao.maps.event.addListener(base, "click", () => openLiveSheet(ix.crsrdId));
               kakao.maps.event.addListener(dash, "click", () => openLiveSheet(ix.crsrdId));
@@ -1961,11 +1974,13 @@
               entry.stripes[dk] = { base, dash, lbl, lblEl };
             }
             const s = entry.stripes[dk];
-            s.base.setOptions({ strokeColor: col });
-            s.dash.setOptions({ strokeColor: dashCol });
-            s.lblEl.style.borderColor = badgeCol;
-            s.lblEl.style.color = badgeCol;
-            s.lblEl.textContent = sec + "s";
+            s.base.setOptions({ strokeWeight: isPed ? 9 : 8, strokeColor: isPed ? col : "#0f172a" });
+            s.dash.setOptions({ strokeWeight: isPed ? 5.5 : 4.5, strokeColor: innerCol, strokeStyle: isPed ? "shortdash" : "solid" });
+            s.lblEl.style.borderRadius = isPed ? "999px" : "5px";
+            s.lblEl.style.borderColor = borderCol;
+            s.lblEl.innerHTML = isPed
+              ? '<span style="color:' + badgeCol + ';">' + sec + 's</span>'
+              : '<span style="color:#7dd3fc;font-size:9px;">차</span><span style="color:' + badgeCol + ';">' + sec + 's</span>';
             s.base.setMap(map);
             s.dash.setMap(map);
             s.lbl.setMap(map);
@@ -1976,8 +1991,11 @@
             if (picked) {
               const sec = liveRemainingSec(picked.rawMs);
               const col = picked.isGreen ? "#2be36d" : "#ff4d42";
-              entry.el.style.borderColor = col;
-              entry.el.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:' + col + ';display:inline-block;"></span><span style="color:' + col + ';">' + sec + 's</span>';
+              entry.el.style.borderRadius = picked.isPed ? "999px" : "6px";
+              entry.el.style.borderColor = picked.isPed ? col : "#38bdf8";
+              entry.el.innerHTML = picked.isPed
+                ? '<span style="width:7px;height:7px;border-radius:50%;background:' + col + ';display:inline-block;"></span><span style="color:' + col + ';">' + sec + 's</span>'
+                : '<span style="font-size:9px;color:#7dd3fc;">차</span><span style="color:' + col + ';">' + sec + 's</span>';
             }
           }
           for (const dk of Object.keys(entry.stripes)) {
@@ -1993,13 +2011,17 @@
           entry.ov.setMap(map);
           const picked = pickLiveSignal(ulsanLive[id]);
           if (!picked) {
+            entry.el.style.borderRadius = "999px";
             entry.el.style.borderColor = "#475569";
             entry.el.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#64748b;display:inline-block;"></span><span>·</span>';
           } else {
             const sec = liveRemainingSec(picked.rawMs);
             const col = picked.isGreen ? "#2be36d" : "#ff4d42";
-            entry.el.style.borderColor = col;
-            entry.el.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:' + col + ';display:inline-block;"></span><span style="color:' + col + ';">' + sec + 's</span>';
+            entry.el.style.borderRadius = picked.isPed ? "999px" : "6px";
+            entry.el.style.borderColor = picked.isPed ? col : "#38bdf8";
+            entry.el.innerHTML = picked.isPed
+              ? '<span style="width:7px;height:7px;border-radius:50%;background:' + col + ';display:inline-block;"></span><span style="color:' + col + ';">' + sec + 's</span>'
+              : '<span style="font-size:9px;color:#7dd3fc;">차</span><span style="color:' + col + ';">' + sec + 's</span>';
           }
         }
       }
@@ -2008,31 +2030,66 @@
     function renderLiveSheetDirs(id) {
       const item = ulsanLive[id];
       const box = document.getElementById("lsDirs");
+      const typeBadge = document.getElementById("lsTypeBadge");
       if (!box) return;
       if (!item) {
-        box.innerHTML = '<div style="grid-column:1/-1;color:var(--text-dim);font-size:13px;text-align:center;padding:12px 0;">실시간 신호 수신 대기 중...</div>';
+        box.innerHTML = '<div style="color:var(--text-dim);font-size:13px;text-align:center;padding:12px 0;">실시간 신호 수신 대기 중...</div>';
         return;
       }
       document.getElementById("lsMeta").textContent = "울산광역시 · " + (ulsanRegDt ? ulsanRegDt.slice(11, 19) + " 기준" : "실시간");
-      let html = "";
+      let pedHtml = "";
+      let carHtml = "";
+      let pedCount = 0;
+      let carCount = 0;
       for (const d of ULSAN_DIRS) {
         const pStts = item[d.k + "PdsgSttsNm"], pMs = item[d.k + "PdsgRmndCs"];
-        const sStts = item[d.k + "StsgSttsNm"], sMs = item[d.k + "StsgRmndCs"];
-        const useP = pStts && pMs != null && Number(pMs) > 0;
-        const useS = sStts && sMs != null && Number(sMs) > 0;
-        if (!useP && !useS) continue;
-        const stts = useP ? pStts : sStts;
-        const rawMs = Number(useP ? pMs : sMs);
-        const isGreen = String(stts).toLowerCase().includes("allowed") || String(stts).toLowerCase().includes("green");
-        const col = isGreen ? "#2be36d" : "#ff4d42";
-        const bg = isGreen ? "rgba(43,227,109,0.10)" : "rgba(255,77,66,0.10)";
-        const sec = liveRemainingSec(rawMs);
-        html += '<div style="background:' + bg + ';border:1px solid ' + (isGreen ? "rgba(43,227,109,0.35)" : "rgba(255,77,66,0.35)") + ';border-radius:12px;padding:9px 11px;display:flex;justify-content:space-between;align-items:center;">'
-          + '<div><div style="font-size:12px;font-weight:700;color:#e2e8f0;">' + d.label + ' · ' + (useP ? "보행" : "직진") + '</div>'
-          + '<div style="font-size:11px;color:' + col + ';font-weight:600;">' + (isGreen ? "초록" : "빨강") + '</div></div>'
-          + '<div style="font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;color:' + col + ';">' + sec + 's</div></div>';
+        if (pStts && pMs != null && Number(pMs) > 0) {
+          pedCount++;
+          const isGreen = String(pStts).toLowerCase().includes("allowed") || String(pStts).toLowerCase().includes("green");
+          const col = isGreen ? "#2be36d" : "#ff4d42";
+          const bg = isGreen ? "rgba(43,227,109,0.10)" : "rgba(255,77,66,0.10)";
+          pedHtml += '<div style="background:' + bg + ';border:1px solid ' + (isGreen ? "rgba(43,227,109,0.35)" : "rgba(255,77,66,0.35)") + ';border-radius:12px;padding:8px 10px;display:flex;justify-content:space-between;align-items:center;">'
+            + '<div><div style="font-size:12px;font-weight:700;color:#e2e8f0;">' + d.label + ' 보행</div>'
+            + '<div style="font-size:11px;color:' + col + ';font-weight:600;">' + (isGreen ? "초록" : "빨강") + '</div></div>'
+            + '<div style="font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;color:' + col + ';">' + liveRemainingSec(Number(pMs)) + 's</div></div>';
+        }
+        for (const sig of [{ k: "Stsg", label: "직진", arrow: "↑" }, { k: "Ltsg", label: "좌회전", arrow: "←" }]) {
+          const sStts = item[d.k + sig.k + "SttsNm"], sMs = item[d.k + sig.k + "RmndCs"];
+          if (sStts && sMs != null && Number(sMs) > 0) {
+            carCount++;
+            const isGreen = String(sStts).toLowerCase().includes("allowed") || String(sStts).toLowerCase().includes("green");
+            const col = isGreen ? "#2be36d" : "#ff4d42";
+            const bg = isGreen ? "rgba(56,189,248,0.08)" : "rgba(255,77,66,0.08)";
+            carHtml += '<div style="background:' + bg + ';border:1px solid ' + (isGreen ? "rgba(56,189,248,0.40)" : "rgba(255,77,66,0.32)") + ';border-radius:9px;padding:8px 10px;display:flex;justify-content:space-between;align-items:center;">'
+              + '<div><div style="font-size:12px;font-weight:700;color:#e2e8f0;">' + d.label + ' ' + sig.label + ' ' + sig.arrow + '</div>'
+              + '<div style="font-size:11px;color:' + col + ';font-weight:600;">' + (isGreen ? "진행" : "정지") + '</div></div>'
+              + '<div style="font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;color:' + col + ';">' + liveRemainingSec(Number(sMs)) + 's</div></div>';
+          }
+        }
       }
-      box.innerHTML = html || '<div style="grid-column:1/-1;color:var(--text-dim);font-size:13px;text-align:center;padding:12px 0;">현재 표출 가능한 방향 신호 없음</div>';
+      if (typeBadge) {
+        if (pedCount > 0 && carCount > 0) {
+          typeBadge.textContent = "보행 · 차량";
+          typeBadge.style.cssText = "background:rgba(148,163,184,0.16);color:#e2e8f0;border:1px solid rgba(148,163,184,0.35);";
+        } else if (pedCount > 0) {
+          typeBadge.textContent = "보행";
+          typeBadge.style.cssText = "background:rgba(43,227,109,0.14);color:#8dffb5;border:1px solid rgba(43,227,109,0.32);";
+        } else {
+          typeBadge.textContent = "차량";
+          typeBadge.style.cssText = "background:rgba(56,189,248,0.16);color:#7dd3fc;border:1px solid rgba(56,189,248,0.38);";
+        }
+      }
+      const pedSection = '<div><div style="display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:800;color:#8dffb5;margin-bottom:6px;">'
+        + '<span style="width:7px;height:7px;border-radius:50%;background:#2be36d;display:inline-block;"></span>보행자 신호</div>'
+        + (pedHtml ? '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;">' + pedHtml + '</div>'
+          : '<div style="font-size:12px;color:var(--text-dim);background:rgba(15,19,24,0.6);border:1px dashed #2b3440;border-radius:10px;padding:8px 10px;">현재 제공되는 보행자 신호가 없어요.</div>')
+        + '</div>';
+      const carSection = '<div><div style="display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:800;color:#7dd3fc;margin-bottom:6px;">'
+        + '<span style="width:7px;height:7px;border-radius:2px;background:#38bdf8;display:inline-block;"></span>차량 신호 (직진 · 좌회전)</div>'
+        + (carHtml ? '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;max-height:190px;overflow-y:auto;">' + carHtml + '</div>'
+          : '<div style="font-size:12px;color:var(--text-dim);padding:6px 0;">현재 표출 가능한 차량 신호 없음</div>')
+        + '</div>';
+      box.innerHTML = pedSection + carSection;
     }
     function openLiveSheet(id) {
       closePreview();
