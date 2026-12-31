@@ -501,21 +501,6 @@
     </div>
   </div>
 
-  <!-- Sync Group Modal (link crosswalks that turn green/red together) -->
-  <div id="groupSheet" class="sheet-bg">
-    <div class="sheet" style="max-height:80vh;overflow-y:auto;">
-      <h3>🔗 같은 신호 묶기</h3>
-      <div style="font-size:12px;color:var(--text-dim);line-height:1.45;">
-        한 번에 같이 켜지는 건널목을 체크하면<br>하나만 눌러도 전부 같이 초록/빨강·주기·초기화돼요.
-      </div>
-      <div id="groupList" style="display:flex;flex-direction:column;gap:6px;margin:4px 0;"></div>
-      <div class="row">
-        <button id="cancelGroup" class="btn" type="button">취소</button>
-        <button id="saveGroup" class="btn primary" type="button">저장</button>
-      </div>
-    </div>
-  </div>
-
   <!-- Add Crosswalk Modal (after 2-point draw) -->
   <div id="addSheet" class="sheet-bg">
     <div class="sheet">
@@ -631,6 +616,21 @@
     </div>
   </div>
 </section>
+
+<!-- Sync Group Modal (top-level so it renders above detailView settings) -->
+<div id="groupSheet" class="sheet-bg" style="z-index:200;">
+  <div class="sheet" style="max-height:80vh;overflow-y:auto;">
+    <h3>🔗 같은 신호 묶기</h3>
+    <div style="font-size:12px;color:var(--text-dim);line-height:1.45;">
+      한 번에 같이 켜지는 건널목을 체크하면<br>하나만 눌러도 전부 같이 초록/빨강·주기·초기화돼요.
+    </div>
+    <div id="groupList" style="display:flex;flex-direction:column;gap:6px;margin:4px 0;"></div>
+    <div class="row">
+      <button id="cancelGroup" class="btn" type="button">취소</button>
+      <button id="saveGroup" class="btn primary" type="button">저장</button>
+    </div>
+  </div>
+</div>
 
 <script>
 (function() {
