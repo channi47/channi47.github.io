@@ -465,7 +465,7 @@
         </div>
         <div id="psMeta" class="ps-meta">달안동 · 길이 31.5m</div>
       </div>
-      <button id="psOpenDetail" class="ps-gear-btn" type="button">⚙ 설정</button>
+      <button id="psOpenDetail" class="ps-gear-btn" type="button">설정</button>
     </div>
 
     <div id="psHousing" class="ps-housing unset">
@@ -489,7 +489,7 @@
         <div>
           <div id="psPhaseLabel" style="font-size:13px;font-weight:700;color:var(--accent);margin-bottom:2px;">아직 측정 전</div>
           <div id="psTimeNum" class="ps-big-digits" style="color:#94a3b8;">--:--</div>
-          <div id="psTimeSub" class="ps-time-sub">⚙ 설정에서 시작할 수 있어요</div>
+          <div id="psTimeSub" class="ps-time-sub">설정에서 시작할 수 있어요</div>
         </div>
       </div>
       <div class="ps-bar-track"><div id="psBarFill" class="ps-bar-fill" style="width:100%;"></div></div>
@@ -557,8 +557,8 @@
           </div>
         </div>
         <div class="row">
-          <button id="btnSyncGreen" class="sync-btn green" type="button">🟢 지금 초록 바뀜</button>
-          <button id="btnSyncRed" class="sync-btn red" type="button">🔴 지금 빨강 바뀜</button>
+          <button id="btnSyncGreen" class="sync-btn green" type="button"><span class="legend-dot g"></span> 지금 초록</button>
+          <button id="btnSyncRed" class="sync-btn red" type="button"><span class="legend-dot r"></span> 지금 빨강</button>
         </div>
       </section>
     </div>
@@ -578,8 +578,8 @@
             <span id="recTime" style="font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;">0.0s</span>
           </div>
           <div id="recStartRow" class="row" style="gap:8px;">
-            <button id="recStartRed" class="sync-btn red" style="flex:1;min-height:48px;font-size:14px;" type="button">🔴 빨강 시작</button>
-            <button id="recStartGreen" class="sync-btn green" style="flex:1;min-height:48px;font-size:14px;" type="button">🟢 초록 시작</button>
+            <button id="recStartRed" class="sync-btn red" style="flex:1;min-height:48px;font-size:14px;" type="button"><span class="legend-dot r"></span> 빨강 시작</button>
+            <button id="recStartGreen" class="sync-btn green" style="flex:1;min-height:48px;font-size:14px;" type="button"><span class="legend-dot g"></span> 초록 시작</button>
           </div>
           <div id="recActiveRow" class="row" style="display:none;gap:8px;">
             <button id="recBtn" class="btn primary" style="flex:1;min-height:48px;font-size:14px;" type="button">다음 색 바뀜</button>
@@ -609,12 +609,12 @@
         <h2 id="cwPlaceTitle">건널목 관리</h2>
         <p id="cwCoords" class="hint"></p>
         <div class="row" style="margin-top:4px;">
-          <button id="psGroupBtn" class="btn" type="button" style="color:#8dffb5;border-color:rgba(43,227,109,0.45);">🔗 같은 신호 묶기</button>
+          <button id="psGroupBtn" class="btn" type="button" style="color:#d4f5e0;border-color:#2a3530;">같은 신호 묶기</button>
         </div>
         <div class="row" style="margin-top:6px;">
-          <button id="psMove" class="btn" type="button">📍 위치 이동</button>
-          <button id="psResetSignal" class="btn" type="button" style="color:#ffd984;border-color:rgba(245,185,66,0.45);">🔄 초기화</button>
-          <button id="psHide" class="btn" style="color:#ffb4ae;" type="button">🗑 숨기기</button>
+          <button id="psMove" class="btn" type="button">위치 이동</button>
+          <button id="psResetSignal" class="btn" type="button" style="color:#cbd5e1;border-color:#28303a;">초기화</button>
+          <button id="psHide" class="btn" type="button" style="color:#fca5a5;border-color:#3a2628;">숨기기</button>
         </div>
       </section>
     </div>
@@ -765,7 +765,7 @@
     const btn = document.getElementById("psGroupBtn");
     if (!btn) return;
     const members = getGroupMembers(id);
-    btn.textContent = members.length > 1 ? ("🔗 같은 신호 묶기 (" + members.length + "곳 연동)") : "🔗 같은 신호 묶기";
+    btn.textContent = members.length > 1 ? ("같은 신호 묶기 (" + members.length + "곳 연동)") : "같은 신호 묶기";
   }
 
   function setLiveStatus(ok) {
@@ -1330,14 +1330,14 @@
           document.getElementById("psTimeNum").textContent = "--:--";
           document.getElementById("psTimeNum").style.color = "#94a3b8";
           document.getElementById("psBarFill").style.width = "100%";
-          document.getElementById("psTimeSub").textContent = "주기 미설정 · ⚙ 설정에서 재 주세요";
+          document.getElementById("psTimeSub").textContent = "주기 미설정 · 설정에서 재 주세요";
           document.getElementById("psTimeSub").style.color = "#f5b942";
         } else {
           document.getElementById("psPhaseLabel").textContent = "아직 측정 전";
           document.getElementById("psTimeNum").textContent = "--:--";
           document.getElementById("psTimeNum").style.color = "#94a3b8";
           document.getElementById("psBarFill").style.width = "100%";
-          document.getElementById("psTimeSub").textContent = "⚙ 설정에서 시작할 수 있어요";
+          document.getElementById("psTimeSub").textContent = "설정에서 시작할 수 있어요";
           document.getElementById("psTimeSub").style.color = "";
         }
       }
@@ -1363,6 +1363,13 @@
       const db = document.getElementById("detailBadge");
       db.textContent = hasTimer ? (st.cfg.measured ? "실측됨" : "보정됨") : (st.anchor ? "색만 기록됨" : "측정 전");
       db.classList.toggle("ok", hasTimer);
+      const rBtn = document.getElementById("psResetSignal");
+      if (rBtn && !rBtn.dataset.armed) {
+        const hasAny = !!(st.anchor || st.hasCycle);
+        rBtn.disabled = !hasAny;
+        rBtn.style.opacity = hasAny ? "1" : "0.38";
+        rBtn.style.cursor = hasAny ? "pointer" : "default";
+      }
     }
 
     if (recState.step === 1) document.getElementById("recTime").textContent = ((now - recState.t1) / 1000).toFixed(1) + "s";
@@ -1512,7 +1519,7 @@
     const btn = document.getElementById("recBtn");
     stepEl.style.color = phase === "red" ? "var(--red)" : "var(--green)";
     stepEl.textContent = (phase === "red" ? "빨강" : "초록") + " 측정 중...";
-    btn.textContent = phase === "red" ? "🟢 초록 바뀔 때 누르기" : "🔴 빨강 바뀔 때 누르기";
+    btn.textContent = phase === "red" ? "초록 바뀔 때 누르기" : "빨강 바뀔 때 누르기";
     btn.className = phase === "red" ? "sync-btn green" : "sync-btn red";
     btn.style.cssText = "flex:1;min-height:48px;font-size:14px;";
     setRecPills(1);
@@ -1529,7 +1536,7 @@
       const nextPhase = recState.firstPhase === "red" ? "green" : "red";
       stepEl.style.color = nextPhase === "red" ? "var(--red)" : "var(--green)";
       stepEl.textContent = (recState.firstPhase === "red" ? "빨강 " : "초록 ") + firstSec + "초 · " + (nextPhase === "red" ? "빨강" : "초록") + " 측정 중...";
-      btn.textContent = nextPhase === "red" ? "🟢 다시 초록 될 때 누르기" : "🔴 다시 빨강 될 때 누르기";
+      btn.textContent = nextPhase === "red" ? "다시 초록 될 때 누르기" : "다시 빨강 될 때 누르기";
       btn.className = nextPhase === "red" ? "sync-btn green" : "sync-btn red";
       btn.style.cssText = "flex:1;min-height:48px;font-size:14px;";
       setRecPills(2);
@@ -1548,8 +1555,32 @@
       updateUI();
     }
   });
+  let resetArmTimer = null;
+  function disarmResetBtn() {
+    const rBtn = document.getElementById("psResetSignal");
+    if (!rBtn) return;
+    delete rBtn.dataset.armed;
+    rBtn.textContent = "초기화";
+    rBtn.style.color = "#cbd5e1";
+    rBtn.style.borderColor = "#28303a";
+    rBtn.style.background = "";
+    clearTimeout(resetArmTimer);
+  }
   document.getElementById("psResetSignal").addEventListener("click", () => {
     if (!selectedId) return;
+    const rBtn = document.getElementById("psResetSignal");
+    if (rBtn.disabled) return;
+    if (!rBtn.dataset.armed) {
+      rBtn.dataset.armed = "1";
+      rBtn.textContent = "한 번 더 누르기";
+      rBtn.style.color = "#fde68a";
+      rBtn.style.borderColor = "rgba(245,185,66,0.55)";
+      rBtn.style.background = "rgba(245,185,66,0.12)";
+      clearTimeout(resetArmTimer);
+      resetArmTimer = setTimeout(disarmResetBtn, 3200);
+      return;
+    }
+    disarmResetBtn();
     resetSignal(selectedId);
   });
 
