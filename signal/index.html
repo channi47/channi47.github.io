@@ -129,11 +129,23 @@
     user-select: none;
   }
   .cw-dot-sig {
-    width: 13px; height: 13px; border-radius: 50%;
+    width: 12px; height: 12px; border-radius: 50%;
     background: #141920; border: 2px solid #fee500;
     box-shadow: 0 2px 6px rgba(0,0,0,0.48);
     transition: transform 0.14s ease;
   }
+  .cw-dot-sig.mid {
+    width: 10px; height: 10px;
+    background: #1d232b; border: 1.5px dashed #f5b942;
+    opacity: 0.88;
+  }
+  .ps-badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    flex-shrink: 0; white-space: nowrap;
+  }
+  .ps-badge.inter { background: rgba(43,227,109,0.14); color: #8dffb5; border: 1px solid rgba(43,227,109,0.4); }
+  .ps-badge.mid { background: rgba(245,185,66,0.14); color: #ffd984; border: 1px solid rgba(245,185,66,0.4); }
   .cw-hit.selected .cw-dot-sig {
     transform: scale(1.35);
     background: #fee500;
@@ -313,7 +325,7 @@
   <div class="map-topbar">
     <div class="title-pill">
       <h1>평촌 신호등 · 학의로</h1>
-      <p>카카오맵 · 신호등 있는 횡단보도만 표시</p>
+      <p>카카오맵 · 반경 900m (교차로·단일로 구분)</p>
     </div>
     <div class="right-pills">
       <div id="countBadge" class="status-badge">보정 0</div>
@@ -334,18 +346,20 @@
   <div id="mapToast" class="map-toast"></div>
 
   <div id="mapBottom" class="map-bottom">
+    <button id="btnInterFilter" class="bottom-btn" type="button">교차로만 보기</button>
     <button id="btnOpenAdd" class="bottom-btn accent" type="button">+ 신호등 추가</button>
-    <button id="btnResetHidden" class="bottom-btn" type="button" style="display:none;">숨김 복원</button>
+    <button id="btnResetHidden" class="bottom-btn" type="button" style="display:none;flex:0 0 auto;">복원</button>
   </div>
 
   <!-- Preview Bottom Sheet -->
   <div id="previewSheet" class="preview-sheet" role="dialog" aria-label="선택한 신호등 요약">
     <div class="sheet-grab"></div>
     <div class="ps-head">
-      <div>
+      <div style="min-width:0;">
         <div id="psTitle" class="ps-title">학의로 · 관악대로 진입</div>
         <div id="psMeta" class="ps-meta">부림동 · 길이 16.7m</div>
       </div>
+      <span id="psKindBadge" class="ps-badge inter">교차로 확인</span>
     </div>
     <div class="ps-signal-row">
       <div class="ps-timer">
@@ -484,7 +498,8 @@
   const posKey = id => "pc_sig_pos_" + id;
 
   const FEATURED_IDS = new Set([
-    "2024120380", "2024122423", "2024121964", "2024122381", "2024122141", "2024122382"
+    "2024122423", "2024121964", "2024122381", "2024122141", "2024122382",
+    "2024122413", "2024122008", "2024121945"
   ]);
 
   let map = null;
@@ -493,6 +508,7 @@
   let userOverlay = null;
   let selectedId = null;
   let moveModeId = null;
+  let onlyIntersections = false;
   let recState = { step: 0, tRedStart: 0, tGreenStart: 0 };
 
   function showToast(msg) {
@@ -599,7 +615,7 @@
       wrap.appendChild(pill);
     } else {
       const dot = document.createElement("div");
-      dot.className = "cw-dot-sig";
+      dot.className = "cw-dot-sig" + (cw.isIntersection === false ? " mid" : "");
       wrap.appendChild(dot);
     }
     wrap.addEventListener("click", (ev) => {
@@ -620,6 +636,7 @@
       if (!cw.lat || !cw.lon) return;
       if (hidden.has(cw.id)) return;
       if (cw.hasSignal === false && !cw.custom) return;
+      if (onlyIntersections && cw.isIntersection === false && !cw.custom) return;
 
       const isSel = cw.id === selectedId;
       const path = zebraPath(cw);
@@ -709,8 +726,12 @@
       if (cw) {
         const st = computeState(cw, now);
         document.getElementById("psTitle").textContent = cw.name;
-        const dirTxt = cw.angle !== undefined ? (" · 방향 " + Math.round(cw.angle) + "°") : "";
+        const dirTxt = cw.angle !== undefined ? (" · " + Math.round(cw.angle) + "°") : "";
         document.getElementById("psMeta").textContent = (cw.dong || "안양시") + " · 길이 " + (cw.length || "-") + " · " + (cw.dist || "-") + "m" + dirTxt;
+        const kb = document.getElementById("psKindBadge");
+        const isInter = cw.isIntersection !== false;
+        kb.textContent = cw.signalSource === "osm" ? "OSM 신호등" : (isInter ? "교차로 확인" : "단일로 · 추정");
+        kb.className = "ps-badge " + (isInter ? "inter" : "mid");
         document.getElementById("psLamp").className = "ps-lamp " + st.phase;
         document.getElementById("psTimeNum").textContent = fmtMMSS(st.remaining);
         document.getElementById("psTimeNum").style.color = st.phase === "green" ? "var(--green)" : "var(--red)";
@@ -789,6 +810,13 @@
     b.classList.add("active");
     map.setMapTypeId(b.dataset.type === "HYBRID" ? kakao.maps.MapTypeId.HYBRID : kakao.maps.MapTypeId.ROADMAP);
   }));
+  document.getElementById("btnInterFilter").addEventListener("click", () => {
+    onlyIntersections = !onlyIntersections;
+    const btn = document.getElementById("btnInterFilter");
+    btn.textContent = onlyIntersections ? "전체 보기" : "교차로만 보기";
+    rebuildOverlays();
+    showToast(onlyIntersections ? "실제 교차로 확인된 신호등만 보여드려요" : "단일로 중간 신호등까지 모두 표시해요");
+  });
   document.getElementById("btnHome").addEventListener("click", () => {
     if (map) { map.panTo(new kakao.maps.LatLng(HOME.lat, HOME.lng)); map.setLevel(3); }
   });
@@ -876,7 +904,7 @@
   function initMap() {
     map = new kakao.maps.Map(document.getElementById("map"), {
       center: new kakao.maps.LatLng(HOME.lat, HOME.lng),
-      level: 2
+      level: 3
     });
     const h = document.createElement("div"); h.className = "home-dot";
     new kakao.maps.CustomOverlay({
