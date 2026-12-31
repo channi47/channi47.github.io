@@ -673,8 +673,41 @@
   // ===== Firebase Realtime Database Live Sync (REST + SSE, zero heavy SDK) =====
   const FB_BASE = "https://pyeongchon-signal-default-rtdb.firebaseio.com/state";
   let baseCrosswalks = [];
-  let fbState = { anchors: {}, cfgs: {}, positions: {}, custom: {}, hidden: {}, groups: {} };
+  let fbState = { anchors: {}, cfgs: {}, positions: {}, custom: {}, hidden: {}, groups: {}, tod: {} };
   const LS_GROUPS = "pyeongchon_signal_groups_v1";
+  const LS_TOD = "pyeongchon_signal_tod_v1";
+  const TOD_LABELS = { morning: "출근", day: "낮", evening: "퇴근", night: "심야" };
+  function getTodSlot(ts) {
+    const h = new Date(ts).getHours();
+    if (h >= 7 && h < 10) return "morning";
+    if (h >= 10 && h < 17) return "day";
+    if (h >= 17 && h < 21) return "evening";
+    return "night";
+  }
+  function loadTodAll() {
+    try { const t = JSON.parse(localStorage.getItem(LS_TOD) || "{}"); return t && typeof t === "object" ? t : {}; } catch { return {}; }
+  }
+  function saveTodSlot(id, slot, patch) {
+    const all = loadTodAll();
+    if (!all[id] || typeof all[id] !== "object") all[id] = {};
+    const cur = all[id][slot] && typeof all[id][slot] === "object" ? all[id][slot] : {};
+    const next = Object.assign({}, cur, patch);
+    all[id][slot] = next;
+    localStorage.setItem(LS_TOD, JSON.stringify(all));
+    if (!fbState.tod) fbState.tod = {};
+    if (!fbState.tod[id]) fbState.tod[id] = {};
+    fbState.tod[id][slot] = next;
+    fbPut("tod/" + encodeURIComponent(id) + "/" + slot, next);
+  }
+  function fmtCalTime(ts) {
+    if (!ts) return "";
+    const d = new Date(ts);
+    const now = new Date();
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    if (d.toDateString() === now.toDateString()) return hh + ":" + mm;
+    return (d.getMonth() + 1) + "/" + d.getDate() + " " + hh + ":" + mm;
+  }
 
   function loadGroups() {
     try { const g = JSON.parse(localStorage.getItem(LS_GROUPS) || "{}"); return g && typeof g === "object" ? g : {}; } catch { return {}; }
@@ -722,14 +755,19 @@
 
   function resetSignal(id) {
     const members = getGroupMembers(id);
+    const todAll = loadTodAll();
     members.forEach(mid => {
       localStorage.removeItem(anchorKey(mid));
       localStorage.removeItem(cfgKey(mid));
+      delete todAll[mid];
       if (fbState.anchors) delete fbState.anchors[mid];
       if (fbState.cfgs) delete fbState.cfgs[mid];
+      if (fbState.tod) delete fbState.tod[mid];
       fbDelete("anchors/" + encodeURIComponent(mid));
       fbDelete("cfgs/" + encodeURIComponent(mid));
+      fbDelete("tod/" + encodeURIComponent(mid));
     });
+    localStorage.setItem(LS_TOD, JSON.stringify(todAll));
     const cw = allCrosswalks.find(c => c.id === id);
     if (cw) {
       document.getElementById("redInput").value = cw.red || 90;
@@ -742,6 +780,9 @@
   function applyFbMirror() {
     if (fbState.groups && typeof fbState.groups === "object") {
       localStorage.setItem(LS_GROUPS, JSON.stringify(fbState.groups));
+    }
+    if (fbState.tod && typeof fbState.tod === "object") {
+      localStorage.setItem(LS_TOD, JSON.stringify(fbState.tod));
     }
     if (fbState.anchors && typeof fbState.anchors === "object") {
       Object.entries(fbState.anchors).forEach(([id, v]) => {
@@ -778,7 +819,7 @@
       .then(r => r.json())
       .then(data => {
         if (data && typeof data === "object") {
-          fbState = Object.assign({ anchors: {}, cfgs: {}, positions: {}, custom: {}, hidden: {} }, data);
+          fbState = Object.assign({ anchors: {}, cfgs: {}, positions: {}, custom: {}, hidden: {}, groups: {}, tod: {} }, data);
           applyFbMirror();
         }
         setLiveStatus(true);
@@ -794,7 +835,7 @@
           if (!msg || msg.data === undefined) return;
           setLiveStatus(true);
           if (msg.path === "/") {
-            fbState = Object.assign({ anchors: {}, cfgs: {}, positions: {}, custom: {}, hidden: {} }, msg.data || {});
+            fbState = Object.assign({ anchors: {}, cfgs: {}, positions: {}, custom: {}, hidden: {}, groups: {}, tod: {} }, msg.data || {});
             applyFbMirror();
           } else {
             const parts = msg.path.split("/").filter(Boolean);
@@ -805,6 +846,12 @@
               if (!fbState[parts[0]]) fbState[parts[0]] = {};
               if (msg.data === null) delete fbState[parts[0]][parts[1]];
               else fbState[parts[0]][parts[1]] = msg.data;
+              applyFbMirror();
+            } else if (parts.length === 3) {
+              if (!fbState[parts[0]]) fbState[parts[0]] = {};
+              if (!fbState[parts[0]][parts[1]]) fbState[parts[0]][parts[1]] = {};
+              if (msg.data === null) delete fbState[parts[0]][parts[1]][parts[2]];
+              else fbState[parts[0]][parts[1]][parts[2]] = msg.data;
               applyFbMirror();
             }
           }
@@ -958,12 +1005,14 @@
   }
   function saveCfg(id, red, green, measured) {
     const obj = { red: Math.round(red), green: Math.round(green), measured: !!measured };
+    const slot = getTodSlot(Date.now());
     const members = getGroupMembers(id);
     if (!fbState.cfgs) fbState.cfgs = {};
     members.forEach(mid => {
       localStorage.setItem(cfgKey(mid), JSON.stringify(obj));
       fbState.cfgs[mid] = obj;
       fbPut("cfgs/" + encodeURIComponent(mid), obj);
+      saveTodSlot(mid, slot, obj);
     });
   }
   function loadAnchor(id) {
@@ -974,31 +1023,44 @@
     return null;
   }
   function saveAnchor(id, phase) {
-    const obj = { phase, ts: Date.now() };
+    const now = Date.now();
+    const obj = { phase, ts: now };
+    const slot = getTodSlot(now);
     const members = getGroupMembers(id);
     if (!fbState.anchors) fbState.anchors = {};
     members.forEach(mid => {
       localStorage.setItem(anchorKey(mid), JSON.stringify(obj));
       fbState.anchors[mid] = obj;
       fbPut("anchors/" + encodeURIComponent(mid), obj);
+      saveTodSlot(mid, slot, { phase, ts: now });
     });
   }
 
   function computeState(cw, now) {
-    const cfg = loadCfg(cw);
-    const anchor = loadAnchor(cw.id);
+    const curSlot = getTodSlot(now);
+    const todAll = loadTodAll();
+    const slotRec = (todAll[cw.id] && typeof todAll[cw.id] === "object") ? todAll[cw.id][curSlot] : null;
+    const baseCfg = loadCfg(cw);
+    const cfg = (slotRec && slotRec.red >= 10 && slotRec.green >= 5)
+      ? { red: slotRec.red, green: slotRec.green, measured: !!slotRec.measured }
+      : baseCfg;
+    const hasSlotAnchor = !!(slotRec && typeof slotRec.ts === "number" && slotRec.phase);
+    const anchor = hasSlotAnchor ? { phase: slotRec.phase, ts: slotRec.ts } : loadAnchor(cw.id);
+    const anchorSlot = anchor ? getTodSlot(anchor.ts) : null;
+    const slotMatch = !!anchor && anchorSlot === curSlot;
     const total = cfg.red + cfg.green;
     const baseTs = anchor ? anchor.ts : new Date().setHours(0, 0, 0, 0);
     const basePhase = anchor ? anchor.phase : "red";
     const elapsed = Math.max(0, (now - baseTs) / 1000) % total;
+    const extra = { cfg, anchor, curSlot, anchorSlot, slotMatch };
     if (basePhase === "red") {
       return elapsed < cfg.red
-        ? { cfg, anchor, phase: "red", remaining: cfg.red - elapsed, duration: cfg.red }
-        : { cfg, anchor, phase: "green", remaining: total - elapsed, duration: cfg.green };
+        ? Object.assign(extra, { phase: "red", remaining: cfg.red - elapsed, duration: cfg.red })
+        : Object.assign(extra, { phase: "green", remaining: total - elapsed, duration: cfg.green });
     }
     return elapsed < cfg.green
-      ? { cfg, anchor, phase: "green", remaining: cfg.green - elapsed, duration: cfg.green }
-      : { cfg, anchor, phase: "red", remaining: total - elapsed, duration: cfg.red };
+      ? Object.assign(extra, { phase: "green", remaining: cfg.green - elapsed, duration: cfg.green })
+      : Object.assign(extra, { phase: "red", remaining: total - elapsed, duration: cfg.red });
   }
 
   function fmtMMSS(sec) {
@@ -1214,13 +1276,23 @@
           document.getElementById("psTimeNum").textContent = fmtMMSS(st.remaining);
           document.getElementById("psTimeNum").style.color = st.phase === "green" ? "var(--green)" : "var(--red)";
           document.getElementById("psBarFill").style.width = Math.max(0, Math.min(100, (st.remaining / st.duration) * 100)) + "%";
-          document.getElementById("psTimeSub").textContent = (st.cfg.measured ? "실측" : "보정됨") + " · " + (st.phase === "green" ? "빨강까지" : "초록까지");
+          const slotName = TOD_LABELS[st.anchorSlot] || "";
+          const calStr = fmtCalTime(st.anchor.ts);
+          const subEl = document.getElementById("psTimeSub");
+          if (st.slotMatch) {
+            subEl.textContent = calStr + " " + slotName + " 보정 · " + (st.phase === "green" ? "빨강까지" : "초록까지");
+            subEl.style.color = "";
+          } else {
+            subEl.textContent = calStr + " 보정(" + slotName + ") · 시간대 바뀜";
+            subEl.style.color = "#f5b942";
+          }
         } else {
           document.getElementById("psPhaseLabel").textContent = "기본값 · 미설정";
           document.getElementById("psTimeNum").textContent = "--:--";
           document.getElementById("psTimeNum").style.color = "#94a3b8";
           document.getElementById("psBarFill").style.width = "100%";
           document.getElementById("psTimeSub").textContent = "기본 " + st.cfg.red + "초/" + st.cfg.green + "초 · ⚙ 설정에서 시작";
+          document.getElementById("psTimeSub").style.color = "";
         }
       }
     }
@@ -1238,7 +1310,9 @@
       document.getElementById("timerDigits").textContent = fmtMMSS(st.remaining);
       document.getElementById("barFill").style.width = Math.max(0, Math.min(100, (st.remaining / st.duration) * 100)) + "%";
       document.getElementById("cycleText").textContent = "빨강 " + st.cfg.red + "초 / 초록 " + st.cfg.green + "초";
-      document.getElementById("anchorText").textContent = st.anchor ? "보정됨" : "미보정";
+      document.getElementById("anchorText").textContent = st.anchor
+        ? (fmtCalTime(st.anchor.ts) + " (" + (TOD_LABELS[st.anchorSlot] || "") + (st.slotMatch ? "" : " · 바뀜") + ")")
+        : "미보정";
       const db = document.getElementById("detailBadge");
       db.textContent = st.anchor ? (st.cfg.measured ? "실측 + 보정됨" : "시간 보정됨") : "기본값 · 미설정";
       db.classList.toggle("ok", !!st.anchor);
