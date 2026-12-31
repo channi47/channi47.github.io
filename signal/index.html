@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>평촌 신호등 · 학의로</title>
+<title>평촌 신호등</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=deb8841ffde644356d5eec94764ab0ea&autoload=false"></script>
 <style>
@@ -487,9 +487,9 @@
           </svg>
         </div>
         <div>
-          <div id="psPhaseLabel" style="font-size:13px;font-weight:700;color:var(--accent);margin-bottom:2px;">기본값 · 미설정</div>
+          <div id="psPhaseLabel" style="font-size:13px;font-weight:700;color:var(--accent);margin-bottom:2px;">아직 측정 전</div>
           <div id="psTimeNum" class="ps-big-digits" style="color:#94a3b8;">--:--</div>
-          <div id="psTimeSub" class="ps-time-sub">⚙ 설정을 눌러 보정·측정 시작</div>
+          <div id="psTimeSub" class="ps-time-sub">⚙ 설정에서 시작할 수 있어요</div>
         </div>
       </div>
       <div class="ps-bar-track"><div id="psBarFill" class="ps-bar-fill" style="width:100%;"></div></div>
@@ -565,15 +565,15 @@
 
     <div class="col">
       <section class="panel">
-        <h2><span>휴가 때 한 번만 주기 재기</span><span style="font-size:12px;color:var(--text-dim);">자동 저장</span></h2>
-        <p class="hint">색이 바뀔 때마다 누르면 빨강·초록 초를 자동으로 재서 저장하고, 지도 위에도 신호등과 남은 시간이 바로 떠요.</p>
+        <h2><span>신호 주기 측정</span><span style="font-size:12px;color:var(--text-dim);">자동 저장</span></h2>
+        <p class="hint">신호가 바뀔 때마다 누르면 빨강·초록 시간이 자동으로 저장돼요.</p>
         <div style="background:var(--lens-bg);border:1px solid #242a32;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px;">
           <div style="display:flex;justify-content:space-between;align-items:baseline;">
             <span id="recStep" style="font-size:13px;font-weight:600;color:var(--amber);">대기 중</span>
             <span id="recTime" style="font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;">0.0s</span>
           </div>
           <div class="row">
-            <button id="recBtn" class="btn primary" type="button">1) 빨강 시작할 때 탭</button>
+            <button id="recBtn" class="btn primary" type="button">빨강 시작 누르기</button>
             <button id="recReset" class="btn small" type="button">초기화</button>
           </div>
         </div>
@@ -603,14 +603,36 @@
           <button id="psGroupBtn" class="btn" type="button" style="color:#8dffb5;border-color:rgba(43,227,109,0.45);">🔗 같은 신호 묶기</button>
         </div>
         <div class="row" style="margin-top:6px;">
-          <button id="psMove" class="btn" type="button">📍 위치 수정</button>
+          <button id="psMove" class="btn" type="button">📍 위치 이동</button>
           <button id="psResetSignal" class="btn" type="button" style="color:#ffd984;border-color:rgba(245,185,66,0.45);">🔄 초기화</button>
-          <button id="psHide" class="btn" style="color:#ffb4ae;" type="button">🗑 지도에서 제외</button>
+          <button id="psHide" class="btn" style="color:#ffb4ae;" type="button">🗑 숨기기</button>
         </div>
       </section>
     </div>
   </div>
 </section>
+
+<!-- First-visit Intro Modal -->
+<div id="introSheet" class="sheet-bg" style="z-index:250;align-items:center;">
+  <div class="sheet" style="max-width:340px;margin:0 20px;border-radius:22px;padding:22px 20px 18px;gap:14px;">
+    <div style="text-align:center;">
+      <div style="font-size:32px;line-height:1;margin-bottom:8px;">🚦</div>
+      <h3 style="margin:0 0 6px;font-size:19px;font-weight:800;">평촌 신호등</h3>
+      <div style="font-size:13px;color:var(--text-dim);line-height:1.45;">
+        우리 동네 횡단보도 신호를<br>직접 기록하고 함께 보는 지도예요.
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:9px;background:var(--lens-bg);border:1px solid #242a32;border-radius:14px;padding:12px 13px;font-size:13px;line-height:1.45;">
+      <div><strong style="color:#8dffb5;">● 신호 확인</strong> · 초록/빨강 횡단보도를 누르면 남은 시간이 크게 보여요.</div>
+      <div><strong style="color:#ffe57f;">⚙ 함께 맞추기</strong> · <b>설정</b>에서 지금 색을 누르면 모든 기기에 바로 공유돼요.</div>
+      <div><strong style="color:#9ecbff;">⏱ 자동 기억</strong> · 출근·낮·퇴근·심야 시간대를 알아서 나눠 저장해요.</div>
+    </div>
+    <div style="font-size:11.5px;color:var(--text-dim);text-align:center;">
+      회색 횡단보도는 아직 측정 전이에요.
+    </div>
+    <button id="closeIntro" class="btn primary" style="width:100%;min-height:44px;font-size:14px;" type="button">시작하기</button>
+  </div>
+</div>
 
 <!-- Sync Group Modal (top-level so it renders above detailView settings) -->
 <div id="groupSheet" class="sheet-bg" style="z-index:200;">
@@ -1260,11 +1282,10 @@
       if (cw) {
         const st = computeState(cw, now);
         document.getElementById("psTitle").textContent = cw.name;
-        const dirTxt = cw.angle !== undefined ? (" · " + Math.round(cw.angle) + "°") : "";
-        document.getElementById("psMeta").textContent = (cw.dong || "안양시") + " · 길이 " + (cw.length || "-") + " · " + (cw.dist || "-") + "m" + dirTxt;
+        document.getElementById("psMeta").textContent = (cw.dong || "평촌") + (cw.length ? (" · 길이 " + cw.length) : "");
         const kb = document.getElementById("psKindBadge");
         const isInter = cw.isIntersection !== false;
-        kb.textContent = cw.signalSource === "osm" ? "OSM 신호등" : (isInter ? "교차로 확인" : "단일로 · 추정");
+        kb.textContent = cw.signalSource === "osm" ? "신호등" : (isInter ? "교차로" : "단일로");
         kb.className = "ps-badge " + (isInter ? "inter" : "mid");
         const isSet = !!st.anchor;
         const ph = document.getElementById("psHousing");
@@ -1280,18 +1301,18 @@
           const calStr = fmtCalTime(st.anchor.ts);
           const subEl = document.getElementById("psTimeSub");
           if (st.slotMatch) {
-            subEl.textContent = calStr + " " + slotName + " 보정 · " + (st.phase === "green" ? "빨강까지" : "초록까지");
+            subEl.textContent = calStr + " 맞춤 · " + (st.phase === "green" ? "빨강까지" : "초록까지");
             subEl.style.color = "";
           } else {
-            subEl.textContent = calStr + " 보정(" + slotName + ") · 시간대 바뀜";
+            subEl.textContent = calStr + " 맞춤(" + slotName + ") · 시간대 바뀜";
             subEl.style.color = "#f5b942";
           }
         } else {
-          document.getElementById("psPhaseLabel").textContent = "기본값 · 미설정";
+          document.getElementById("psPhaseLabel").textContent = "아직 측정 전";
           document.getElementById("psTimeNum").textContent = "--:--";
           document.getElementById("psTimeNum").style.color = "#94a3b8";
           document.getElementById("psBarFill").style.width = "100%";
-          document.getElementById("psTimeSub").textContent = "기본 " + st.cfg.red + "초/" + st.cfg.green + "초 · ⚙ 설정에서 시작";
+          document.getElementById("psTimeSub").textContent = "⚙ 설정에서 시작할 수 있어요";
           document.getElementById("psTimeSub").style.color = "";
         }
       }
@@ -1314,7 +1335,7 @@
         ? (fmtCalTime(st.anchor.ts) + " (" + (TOD_LABELS[st.anchorSlot] || "") + (st.slotMatch ? "" : " · 바뀜") + ")")
         : "미보정";
       const db = document.getElementById("detailBadge");
-      db.textContent = st.anchor ? (st.cfg.measured ? "실측 + 보정됨" : "시간 보정됨") : "기본값 · 미설정";
+      db.textContent = st.anchor ? (st.cfg.measured ? "실측됨" : "보정됨") : "측정 전";
       db.classList.toggle("ok", !!st.anchor);
     }
 
@@ -1329,11 +1350,11 @@
     const cfg = loadCfg(cw);
     const p = getCwLatLng(cw);
     document.getElementById("cwTitle").textContent = cw.name;
-    document.getElementById("cwSpec").textContent = cw.length ? ("길이 " + cw.length + " · " + cw.dist + "m") : "직접 추가";
+    document.getElementById("cwSpec").textContent = cw.length ? ("길이 " + cw.length) : "직접 추가";
     document.getElementById("redInput").value = cfg.red;
     document.getElementById("greenInput").value = cfg.green;
     document.getElementById("cwPlaceTitle").textContent = cw.name;
-    document.getElementById("cwCoords").textContent = (cw.dong || "안양시") + " · ID " + cw.id + " · " + p.lat.toFixed(6) + ", " + p.lng.toFixed(6);
+    document.getElementById("cwCoords").textContent = (cw.dong || "평촌") + " · " + (cw.signalSource === "osm" ? "신호등" : (cw.isIntersection !== false ? "교차로" : "단일로"));
     document.getElementById("mapView").classList.remove("active");
     document.getElementById("detailView").classList.add("active");
     updateUI();
@@ -1595,7 +1616,7 @@
             const len = Math.max(4, Math.hypot(dx, dy));
             const ang = ((Math.atan2(dy, dx) * 180) / Math.PI + 180) % 180;
             pendingDrawn = { lat: (p1.lat + p2.lat)/2, lng: (p1.lng + p2.lng)/2, p1, p2, lengthNum: Number(len.toFixed(1)), angle: Number(ang.toFixed(1)) };
-            document.getElementById("drawnSummary").textContent = "✓ 자동 측정됨: 길이 " + pendingDrawn.lengthNum + "m · 각도 " + Math.round(pendingDrawn.angle) + "°";
+            document.getElementById("drawnSummary").textContent = "✓ 길이 " + pendingDrawn.lengthNum + "m";
             addSheet.classList.add("open");
           }
         }
@@ -1615,6 +1636,25 @@
       })
       .catch(() => showToast("횡단보도 데이터를 불러오지 못했어요"));
     setInterval(updateUI, 500);
+
+    // First-visit intro modal (tap title pill anytime to reopen)
+    const LS_INTRO = "pc_sig_intro_seen_v1";
+    const introSheet = document.getElementById("introSheet");
+    const closeIntro = () => {
+      localStorage.setItem(LS_INTRO, "1");
+      introSheet.classList.remove("open");
+    };
+    document.getElementById("closeIntro").addEventListener("click", closeIntro);
+    introSheet.addEventListener("click", (e) => { if (e.target === introSheet) closeIntro(); });
+    const titlePill = document.querySelector(".title-pill");
+    if (titlePill) {
+      titlePill.style.cursor = "pointer";
+      titlePill.title = "소개 다시 보기";
+      titlePill.addEventListener("click", () => introSheet.classList.add("open"));
+    }
+    if (localStorage.getItem(LS_INTRO) !== "1") {
+      introSheet.classList.add("open");
+    }
   }
 
   if (window.kakao && window.kakao.maps) {
