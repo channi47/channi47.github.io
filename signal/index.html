@@ -2051,7 +2051,7 @@
     async function loadUlsanMapOnce() {
       if (ulsanMap) return ulsanMap;
       try {
-        const r = await fetch("ulsan_intersections.json");
+        const r = await fetch("ulsan_intersections.json?v=242df84", { cache: "no-store" });
         ulsanMap = await r.json();
         return ulsanMap;
       } catch (_) {
