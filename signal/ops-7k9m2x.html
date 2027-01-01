@@ -8,8 +8,8 @@
   <title>신호등 운영 콘솔</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="css/tokens.css?v=20270101ab">
-  <link rel="stylesheet" href="css/admin.css?v=20270101ab">
+  <link rel="stylesheet" href="css/tokens.css?v=20270101ac">
+  <link rel="stylesheet" href="css/admin.css?v=20270101ac">
   <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=deb8841ffde644356d5eec94764ab0ea&autoload=false"></script>
 </head>
 <body>
@@ -69,34 +69,54 @@
       </form>
     </main>
 
-    <!-- Dashboard -->
-    <main id="dashSection" class="dash-wrap" hidden>
-      <section class="stats-grid" id="statsGrid"></section>
+    <!-- Redesigned 4-Section Dashboard -->
+    <main id="dashSection" class="ops-layout" hidden>
+      <aside class="ops-sidebar">
+        <nav class="ops-nav" role="tablist" aria-label="관리자 메뉴">
+          <button type="button" class="ops-nav-btn active" data-section="inbox">
+            <span class="on-title">제보함 관리</span>
+            <span class="on-badge warn" id="navBadgeInbox">0</span>
+          </button>
+          <button type="button" class="ops-nav-btn" data-section="users">
+            <span class="on-title">사용자 관리</span>
+            <span class="on-badge" id="navBadgeUsers">0</span>
+          </button>
+          <button type="button" class="ops-nav-btn" data-section="map">
+            <span class="on-title">지도 관제</span>
+            <span class="on-badge sky">MAP</span>
+          </button>
+          <button type="button" class="ops-nav-btn" data-section="signals">
+            <span class="on-title">신호등 · 학습</span>
+            <span class="on-badge ok" id="navBadgeSignals">0</span>
+          </button>
+        </nav>
 
-      <nav class="tab-bar" role="tablist">
-        <button type="button" class="tab-btn active" data-tab="reports">신고·제보함</button>
-        <button type="button" class="tab-btn" data-tab="users">변경 이력·차단</button>
-        <button type="button" class="tab-btn" data-tab="map">지도 관제</button>
-        <button type="button" class="tab-btn" data-tab="learning">학습 현황</button>
-        <button type="button" class="tab-btn" data-tab="custom">직접 등록 관리</button>
-        <button type="button" class="tab-btn" data-tab="hidden">전역 숨김 목록</button>
-        <button type="button" class="tab-btn" data-tab="manual">수동 시간</button>
-      </nav>
+        <section class="stats-grid" id="statsGrid"></section>
+      </aside>
 
-      <div class="tab-toolbar" id="tabToolbar">
-        <input id="admSearch" type="search" class="adm-search" placeholder="이름, 동, ID, 지역으로 검색…">
-        <div class="toolbar-row">
-          <div class="filter-chips" id="admFilterChips"></div>
+      <section class="ops-workspace">
+        <div class="ws-head">
+          <div>
+            <h2 class="ws-title" id="wsTitle">제보함 관리</h2>
+            <p class="ws-desc" id="wsDesc">사용자 제보와 전역 숨김 신호등을 검토하고 해결 처리합니다</p>
+          </div>
           <div class="bulk-actions" id="admBulkActions"></div>
         </div>
-      </div>
 
-      <section id="mapViewWrap" class="ops-map-wrap" hidden>
-        <div id="opsMap" class="ops-map"></div>
-        <div id="opsMapSelected" class="ops-map-selected" hidden></div>
+        <div class="subtab-bar" id="subtabBar"></div>
+
+        <div class="tab-toolbar" id="tabToolbar">
+          <input id="admSearch" type="search" class="adm-search" placeholder="이름, 동, ID, 별명, IP로 검색…">
+          <div class="filter-chips" id="admFilterChips"></div>
+        </div>
+
+        <section id="mapViewWrap" class="ops-map-wrap" hidden>
+          <div id="opsMap" class="ops-map"></div>
+          <div id="opsMapSelected" class="ops-map-selected" hidden></div>
+        </section>
+
+        <section id="tabContent" class="tab-content"></section>
       </section>
-
-      <section id="tabContent" class="tab-content"></section>
     </main>
   </div>
 
@@ -154,7 +174,7 @@
           <span>내 UID: <code id="rulesUidText"></code></span>
           <button type="button" class="adm-btn" id="btnCopyUid">UID 복사</button>
         </div>
-        <p class="login-desc">아래 규칙을 <b>Firebase Console → Realtime Database → 규칙</b>에 붙여넣고 게시하면, 본인 UID로 로그인한 경우에만 전역 숨김/수정/삭제가 허용됩니다.</p>
+        <p class="login-desc">아래 규칙을 <b>Firebase Console → Realtime Database → 규칙</b>에 붙여넣고 게시하면, 본인 UID로 로그인한 경우에만 전역 숨김/수정/삭제/해결/별명 저장이 허용됩니다.</p>
         <textarea id="rulesPreview" class="rules-textarea" readonly rows="10"></textarea>
         <div class="adm-modal-actions">
           <button type="button" class="adm-btn primary" id="btnCopyRules">규칙 전체 복사</button>
@@ -186,6 +206,6 @@
   </div>
 
   <div id="admToast" class="adm-toast" role="status" aria-live="polite"></div>
-  <script type="module" src="js/admin.js?v=20270101ab"></script>
+  <script type="module" src="js/admin.js?v=20270101ac"></script>
 </body>
 </html>

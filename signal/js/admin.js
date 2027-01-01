@@ -10,6 +10,41 @@ let fbState = {};
 let catalogById = new Map();
 let seoulTotalCount = 2758;
 let ulsanTotalCount = 402;
+const SECTIONS = {
+  inbox: {
+    title: "제보함 관리",
+    desc: "사용자 제보와 전역 숨김 신호등을 검토하고 해결 처리합니다",
+    subtabs: [
+      { tab: "reports", label: "처리 대기" },
+      { tab: "hidden", label: "전역 숨김 목록" },
+    ],
+  },
+  users: {
+    title: "사용자 관리",
+    desc: "기기·IP별 활동 이력을 확인하고 별명 설정, 되돌리기, 차단을 실행합니다",
+    subtabs: [
+      { tab: "users", filter: "by_user", label: "사용자 목록" },
+      { tab: "users", filter: "logs", label: "전체 활동 이력" },
+      { tab: "users", filter: "blocked", label: "차단 목록" },
+    ],
+  },
+  map: {
+    title: "지도 관제",
+    desc: "신고된 신호, 사용자 활동, 직접 등록, 학습 위치를 지도로 한눈에 확인합니다",
+    subtabs: [],
+  },
+  signals: {
+    title: "신호등 · 학습 관리",
+    desc: "직접 등록 신호등, 서울·울산 학습 현황, 수동 시간 데이터를 관리합니다",
+    subtabs: [
+      { tab: "custom", label: "직접 등록 신호등" },
+      { tab: "learning", label: "학습 현황" },
+      { tab: "manual", label: "수동 시간" },
+    ],
+  },
+};
+
+let activeSection = "inbox";
 let activeTab = "reports";
 let activeFilter = "all";
 let selectedUserFilter = "";
@@ -40,6 +75,12 @@ const inpApiKey = document.getElementById("inpApiKey");
 const inpEmail = document.getElementById("inpEmail");
 const inpPassword = document.getElementById("inpPassword");
 const statsGrid = document.getElementById("statsGrid");
+const wsTitle = document.getElementById("wsTitle");
+const wsDesc = document.getElementById("wsDesc");
+const subtabBar = document.getElementById("subtabBar");
+const navBadgeInbox = document.getElementById("navBadgeInbox");
+const navBadgeUsers = document.getElementById("navBadgeUsers");
+const navBadgeSignals = document.getElementById("navBadgeSignals");
 const tabContent = document.getElementById("tabContent");
 const admSearch = document.getElementById("admSearch");
 const admFilterChips = document.getElementById("admFilterChips");
@@ -329,16 +370,46 @@ function renderDashboard() {
   const learnFull = learned.filter(r => r.status === "full").length;
   const learnPart = learned.filter(r => r.status === "partial").length;
 
+  const pendingInboxCount = new Set([...Object.keys(missing), ...Object.keys(feedback)]).size;
+  const userIds = new Set([
+    ...Object.values(fbState.audit_logs || {}).map(l => l?.deviceId).filter(Boolean),
+    ...Object.values(custom).map(c => c?.by?.deviceId).filter(Boolean),
+  ]);
+  if (navBadgeInbox) navBadgeInbox.textContent = String(pendingInboxCount);
+  if (navBadgeUsers) navBadgeUsers.textContent = String(userIds.size);
+  if (navBadgeSignals) navBadgeSignals.textContent = String(customCount);
+
   statsGrid.innerHTML =
-    '<div class="stat-card"><div class="stat-label">없음 제보</div><div class="stat-val warn">' + missingCount + '</div></div>' +
-    '<div class="stat-card"><div class="stat-label">오류(틀려요)</div><div class="stat-val danger">' + badFeedbackCount + '</div></div>' +
+    '<div class="stat-card"><div class="stat-label">대기 제보</div><div class="stat-val warn">' + pendingInboxCount + '</div></div>' +
+    '<div class="stat-card"><div class="stat-label">해결됨</div><div class="stat-val ok">' + Object.keys(fbState.resolved_reports || {}).length + '</div></div>' +
     '<div class="stat-card"><div class="stat-label">직접 등록</div><div class="stat-val">' + customCount + '</div></div>' +
     '<div class="stat-card"><div class="stat-label">전역 숨김</div><div class="stat-val">' + hiddenCount + '</div></div>' +
-    '<div class="stat-card"><div class="stat-label">완전 학습 / 학습 중</div><div class="stat-val ok">' + learnFull + ' / ' + learnPart + '</div></div>' +
+    '<div class="stat-card"><div class="stat-label">학습 완료</div><div class="stat-val ok">' + learnFull + '</div></div>' +
     '<div class="stat-card"><div class="stat-label">수동 동기화</div><div class="stat-val">' + Object.keys(anchors).length + '</div></div>';
 
+  renderSectionChrome();
   renderFilterChips();
   renderTab();
+}
+
+function renderSectionChrome() {
+  const sec = SECTIONS[activeSection] || SECTIONS.inbox;
+  if (wsTitle) wsTitle.textContent = sec.title;
+  if (wsDesc) wsDesc.textContent = sec.desc;
+  document.querySelectorAll(".ops-nav-btn").forEach(b => {
+    b.classList.toggle("active", b.dataset.section === activeSection);
+  });
+  if (!subtabBar) return;
+  if (!sec.subtabs.length) {
+    subtabBar.hidden = true;
+    subtabBar.innerHTML = "";
+    return;
+  }
+  subtabBar.hidden = false;
+  subtabBar.innerHTML = sec.subtabs.map((st, idx) => {
+    const isAct = st.tab === activeTab && (!st.filter || st.filter === activeFilter);
+    return '<button type="button" class="subtab-btn' + (isAct ? " active" : "") + '" data-st-idx="' + idx + '">' + st.label + '</button>';
+  }).join("");
 }
 
 function renderFilterChips() {
@@ -352,11 +423,7 @@ function renderFilterChips() {
       { k: "resolved", label: "해결됨" },
     ];
   } else if (activeTab === "users") {
-    chips = [
-      { k: "logs", label: "전체 변경 이력" },
-      { k: "by_user", label: "사용자별 모아보기" },
-      { k: "blocked", label: "차단된 기기·IP" },
-    ];
+    chips = [];
   } else if (activeTab === "map") {
     chips = [
       { k: "reported", label: "신고된 신호만" },
@@ -1054,9 +1121,10 @@ function renderUsersTab() {
       '<button type="button" class="adm-btn" id="btnMapSelectedUser">지도에서 보기</button>' +
       '<button type="button" class="adm-btn ghost" id="btnClearUserFilter">전체 사용자 보기</button>';
     document.getElementById("btnMapSelectedUser")?.addEventListener("click", () => {
+      activeSection = "map";
       activeTab = "map";
       activeFilter = "user_activity";
-      document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === "map"));
+      renderSectionChrome();
       renderFilterChips();
       renderTab();
     });
@@ -1446,14 +1514,18 @@ tabContent.addEventListener("click", async (e) => {
       renderDashboard();
     } else if (act === "filter-user") {
       selectedUserFilter = id;
+      activeSection = "users";
+      activeTab = "users";
       activeFilter = "logs";
+      renderSectionChrome();
       renderFilterChips();
       renderTab();
     } else if (act === "map-user") {
       selectedUserFilter = id;
+      activeSection = "map";
       activeTab = "map";
       activeFilter = "user_activity";
-      document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === "map"));
+      renderSectionChrome();
       renderFilterChips();
       renderTab();
     } else if (act === "set-alias") {
@@ -1554,15 +1626,36 @@ document.getElementById("btnRefreshData")?.addEventListener("click", () => {
   loadAllData().then(() => showToast("최신 데이터를 불러왔습니다"));
 });
 
-document.querySelectorAll(".tab-btn").forEach(btn => {
+document.querySelectorAll(".ops-nav-btn").forEach(btn => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b === btn));
-    activeTab = btn.dataset.tab;
-    activeFilter = activeTab === "map" ? "reported" : (activeTab === "users" ? "logs" : "all");
+    activeSection = btn.dataset.section || "inbox";
+    const sec = SECTIONS[activeSection] || SECTIONS.inbox;
+    if (sec.subtabs.length) {
+      activeTab = sec.subtabs[0].tab;
+      activeFilter = sec.subtabs[0].filter || "all";
+    } else {
+      activeTab = activeSection;
+      activeFilter = activeTab === "map" ? "reported" : "all";
+    }
     armedActionKey = null;
+    renderSectionChrome();
     renderFilterChips();
     renderTab();
   });
+});
+
+subtabBar?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-st-idx]");
+  if (!btn) return;
+  const sec = SECTIONS[activeSection];
+  const st = sec?.subtabs?.[Number(btn.dataset.stIdx)];
+  if (!st) return;
+  activeTab = st.tab;
+  activeFilter = st.filter || "all";
+  armedActionKey = null;
+  renderSectionChrome();
+  renderFilterChips();
+  renderTab();
 });
 
 admSearch.addEventListener("input", () => {
