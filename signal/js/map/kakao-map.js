@@ -47,6 +47,16 @@ export function initKakaoMap(container, { onIdle, onMapClick }) {
 
   store.zoomLevel = initLv;
 
+  let firstTilesLoaded = false;
+  kakao.maps.event.addListener(map, "tilesloaded", () => {
+    if (firstTilesLoaded) return;
+    firstTilesLoaded = true;
+    const c = map.getCenter();
+    const lv = map.getLevel();
+    store.zoomLevel = lv;
+    if (onIdle) onIdle();
+  });
+
   kakao.maps.event.addListener(map, "idle", () => {
     const c = map.getCenter();
     const lv = map.getLevel();

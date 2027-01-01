@@ -70,6 +70,7 @@ export function initSearchUI({ onSelectLocation, onEnsureDatasets }) {
 
   function setOpen(next) {
     open = next;
+    panel.hidden = !open;
     panel.classList.toggle("open", open);
     document.body.classList.toggle("search-open", open);
     if (open) {
@@ -84,8 +85,8 @@ export function initSearchUI({ onSelectLocation, onEnsureDatasets }) {
     store.addRecentSearch(item);
     input.value = "";
     clearBtn.hidden = true;
-    setOpen(false);
     input.blur();
+    setOpen(false);
     if (onSelectLocation) onSelectLocation(item);
   }
 

@@ -1,4 +1,4 @@
-import { DATA_URLS, FB_ROOT, FB_STATE_BASE } from "./config.js";
+import { DATA_URLS, FB_STATE_BASE, SIGNAL_RELAY } from "./config.js";
 
 const LS_ADMIN_API_KEY = "sig_admin_fb_api_key";
 const LS_ADMIN_SESSION = "sig_admin_fb_session";
@@ -8,13 +8,17 @@ let apiKey = loadApiKey();
 let fbState = {};
 let catalogById = new Map();
 let activeTab = "reports";
+let activeFilter = "all";
 let searchQuery = "";
+let armedActionKey = null;
+let armedTimer = null;
 let toastTimer = null;
 
 const loginSection = document.getElementById("loginSection");
 const dashSection = document.getElementById("dashSection");
 const ahUserBox = document.getElementById("ahUserBox");
 const ahUserInfo = document.getElementById("ahUserInfo");
+const ahApiStatus = document.getElementById("ahApiStatus");
 const loginForm = document.getElementById("loginForm");
 const loginError = document.getElementById("loginError");
 const inpApiKey = document.getElementById("inpApiKey");
@@ -23,7 +27,21 @@ const inpPassword = document.getElementById("inpPassword");
 const statsGrid = document.getElementById("statsGrid");
 const tabContent = document.getElementById("tabContent");
 const admSearch = document.getElementById("admSearch");
+const admFilterChips = document.getElementById("admFilterChips");
 const admToast = document.getElementById("admToast");
+
+const editModal = document.getElementById("editModal");
+const editForm = document.getElementById("editForm");
+const editId = document.getElementById("editId");
+const editName = document.getElementById("editName");
+const editDong = document.getElementById("editDong");
+const editType = document.getElementById("editType");
+const editLat = document.getElementById("editLat");
+const editLon = document.getElementById("editLon");
+
+const rulesModal = document.getElementById("rulesModal");
+const rulesUidText = document.getElementById("rulesUidText");
+const rulesPreview = document.getElementById("rulesPreview");
 
 function showToast(msg) {
   admToast.textContent = msg;
@@ -145,7 +163,28 @@ async function adminWrite(path, method, body) {
   return r.json().catch(() => null);
 }
 
+async function checkRelayStatus() {
+  try {
+    const [health, seoul] = await Promise.all([
+      fetch(SIGNAL_RELAY + "/health").then(r => r.ok),
+      fetch(SIGNAL_RELAY + "/seoul?itstId=1025").then(r => r.status).catch(() => 0),
+    ]);
+    if (!health) {
+      ahApiStatus.textContent = "중계 워커 응답 없음";
+      return;
+    }
+    ahApiStatus.textContent = seoul === 200
+      ? "중계 워커 정상 · 서울 API 정상"
+      : seoul === 502
+        ? "중계 워커 정상 · 서울 API 호출 제한(429)"
+        : "중계 워커 정상";
+  } catch {
+    ahApiStatus.textContent = "상태 확인 실패";
+  }
+}
+
 async function loadAllData() {
+  checkRelayStatus();
   const [stateRes, anyangRes, seoulRes, ulsanRes] = await Promise.all([
     fetch(FB_STATE_BASE + ".json").then(r => (r.ok ? r.json() : {})).catch(() => ({})),
     fetch(DATA_URLS.anyang).then(r => (r.ok ? r.json() : [])).catch(() => []),
@@ -192,6 +231,23 @@ function mapLinkHtml(meta) {
   return '<a href="' + url + '" target="_blank" rel="noopener" class="adm-btn ghost" style="text-decoration:none;">지도 보기</a>';
 }
 
+function armOrConfirm(key, labelDefault, labelArmed, fn) {
+  if (armedActionKey === key) {
+    armedActionKey = null;
+    clearTimeout(armedTimer);
+    fn();
+    return;
+  }
+  armedActionKey = key;
+  clearTimeout(armedTimer);
+  armedTimer = setTimeout(() => {
+    armedActionKey = null;
+    renderTab();
+  }, 3000);
+  renderTab();
+  showToast("한 번 더 누르면 실행됩니다");
+}
+
 function renderDashboard() {
   const missing = fbState.missing_reports || {};
   const feedback = fbState.feedback || {};
@@ -208,13 +264,39 @@ function renderDashboard() {
 
   statsGrid.innerHTML =
     '<div class="stat-card"><div class="stat-label">없음 제보</div><div class="stat-val warn">' + missingCount + '</div></div>' +
-    '<div class="stat-card"><div class="stat-label">오류(틀려요) 신고</div><div class="stat-val danger">' + badFeedbackCount + '</div></div>' +
-    '<div class="stat-card"><div class="stat-label">직접 등록 신호등</div><div class="stat-val">' + customCount + '</div></div>' +
+    '<div class="stat-card"><div class="stat-label">오류(틀려요)</div><div class="stat-val danger">' + badFeedbackCount + '</div></div>' +
+    '<div class="stat-card"><div class="stat-label">직접 등록</div><div class="stat-val">' + customCount + '</div></div>' +
     '<div class="stat-card"><div class="stat-label">전역 숨김</div><div class="stat-val">' + hiddenCount + '</div></div>' +
     '<div class="stat-card"><div class="stat-label">서울 학습 캐시</div><div class="stat-val ok">' + learnedCount + '</div></div>' +
-    '<div class="stat-card"><div class="stat-label">수동 동기화(anchors)</div><div class="stat-val">' + Object.keys(anchors).length + '</div></div>';
+    '<div class="stat-card"><div class="stat-label">수동 동기화</div><div class="stat-val">' + Object.keys(anchors).length + '</div></div>';
 
+  renderFilterChips();
   renderTab();
+}
+
+function renderFilterChips() {
+  let chips = [];
+  if (activeTab === "reports") {
+    chips = [
+      { k: "all", label: "전체" },
+      { k: "urgent", label: "긴급 (2건 이상)" },
+      { k: "missing", label: "없음 제보만" },
+      { k: "bad", label: "틀려요만" },
+    ];
+  } else if (activeTab === "custom") {
+    chips = [
+      { k: "all", label: "전체" },
+      { k: "ped", label: "보행만" },
+      { k: "car", label: "차량만" },
+    ];
+  }
+  if (!chips.length) {
+    admFilterChips.innerHTML = "";
+    return;
+  }
+  admFilterChips.innerHTML = chips.map(c =>
+    '<button type="button" class="fchip' + (activeFilter === c.k ? " active" : "") + '" data-filter="' + c.k + '">' + c.label + '</button>'
+  ).join("");
 }
 
 function matchesQuery(id, meta) {
@@ -247,6 +329,9 @@ function renderReportsTab() {
     const badCnt = Number(f?.bad) || 0;
     const okCnt = Number(f?.ok) || 0;
     if (!mCnt && !badCnt && !okCnt) continue;
+    if (activeFilter === "urgent" && mCnt < 2 && badCnt < 2) continue;
+    if (activeFilter === "missing" && mCnt === 0) continue;
+    if (activeFilter === "bad" && badCnt === 0) continue;
     const meta = resolveMeta(id);
     if (!matchesQuery(id, meta)) continue;
     rows.push({
@@ -257,66 +342,84 @@ function renderReportsTab() {
       okCnt,
       at: Math.max(m?.at || 0, f?.at || 0),
       isHidden: !!adminHidden[id],
+      urgent: mCnt >= 2 || badCnt >= 2,
     });
   }
   rows.sort((a, b) => (b.mCnt * 3 + b.badCnt * 2 - a.mCnt * 3 - a.badCnt * 2) || (b.at - a.at));
 
   if (!rows.length) {
-    tabContent.innerHTML = '<div class="adm-empty">처리할 신고·제보 내역이 없습니다.</div>';
+    tabContent.innerHTML = '<div class="adm-empty">조건에 맞는 신고·제보 내역이 없습니다.</div>';
     return;
   }
 
-  tabContent.innerHTML = rows.map(r => (
-    '<div class="adm-item">' +
-      '<div class="adm-item-main">' +
-        '<div class="adm-item-title">' +
-          '<span class="adm-badge">' + escapeHtml(r.meta.region) + '</span>' +
-          '<span>' + escapeHtml(r.meta.name) + '</span>' +
-          (r.mCnt > 0 ? '<span class="adm-badge warn">없음 제보 ' + r.mCnt + '건</span>' : '') +
-          (r.badCnt > 0 ? '<span class="adm-badge danger">틀려요 ' + r.badCnt + '</span>' : '') +
-          (r.okCnt > 0 ? '<span class="adm-badge ok">맞아요 ' + r.okCnt + '</span>' : '') +
-          (r.isHidden ? '<span class="adm-badge danger">전역 숨김됨</span>' : '') +
+  tabContent.innerHTML = rows.map(r => {
+    const clearKey = "clear:" + r.id;
+    const isArmed = armedActionKey === clearKey;
+    return (
+      '<div class="adm-item' + (r.urgent ? " urgent" : "") + '">' +
+        '<div class="adm-item-main">' +
+          '<div class="adm-item-title">' +
+            '<span class="adm-badge sky">' + escapeHtml(r.meta.region) + '</span>' +
+            '<span>' + escapeHtml(r.meta.name) + '</span>' +
+            (r.mCnt > 0 ? '<span class="adm-badge warn">없음 제보 ' + r.mCnt + '건</span>' : '') +
+            (r.badCnt > 0 ? '<span class="adm-badge danger">틀려요 ' + r.badCnt + '</span>' : '') +
+            (r.okCnt > 0 ? '<span class="adm-badge ok">맞아요 ' + r.okCnt + '</span>' : '') +
+            (r.isHidden ? '<span class="adm-badge danger">전역 숨김됨</span>' : '') +
+          '</div>' +
+          '<div class="adm-item-sub">ID: ' + escapeHtml(r.id) + (r.meta.sub ? ' · ' + escapeHtml(r.meta.sub) : '') + ' · 최근 ' + fmtDate(r.at) + '</div>' +
         '</div>' +
-        '<div class="adm-item-sub">ID: ' + escapeHtml(r.id) + (r.meta.sub ? ' · ' + escapeHtml(r.meta.sub) : '') + ' · 최근 ' + fmtDate(r.at) + '</div>' +
-      '</div>' +
-      '<div class="adm-item-actions">' +
-        mapLinkHtml(r.meta) +
-        (!r.isHidden
-          ? '<button type="button" class="adm-btn warn" data-act="hide" data-id="' + escapeHtml(r.id) + '">전역 숨김</button>'
-          : '<button type="button" class="adm-btn" data-act="unhide" data-id="' + escapeHtml(r.id) + '">숨김 해제</button>') +
-        '<button type="button" class="adm-btn danger" data-act="clear-report" data-id="' + escapeHtml(r.id) + '">신고 초기화</button>' +
-      '</div>' +
-    '</div>'
-  )).join("");
+        '<div class="adm-item-actions">' +
+          mapLinkHtml(r.meta) +
+          (!r.isHidden
+            ? '<button type="button" class="adm-btn warn" data-act="hide" data-id="' + escapeHtml(r.id) + '">전역 숨김</button>'
+            : '<button type="button" class="adm-btn" data-act="unhide" data-id="' + escapeHtml(r.id) + '">숨김 해제</button>') +
+          '<button type="button" class="adm-btn ' + (isArmed ? "armed" : "danger") + '" data-act="clear-report" data-id="' + escapeHtml(r.id) + '">' +
+            (isArmed ? "확인: 초기화" : "신고 초기화") +
+          '</button>' +
+        '</div>' +
+      '</div>'
+    );
+  }).join("");
 }
 
 function renderCustomTab() {
   const custom = fbState.custom || {};
   const rows = Object.entries(custom)
     .map(([id, cw]) => ({ id, cw, meta: resolveMeta(id) }))
-    .filter(r => r.cw && matchesQuery(r.id, r.meta));
+    .filter(r => {
+      if (!r.cw) return false;
+      if (activeFilter === "ped" && r.cw.signalType === "car") return false;
+      if (activeFilter === "car" && r.cw.signalType !== "car") return false;
+      return matchesQuery(r.id, r.meta);
+    });
 
   if (!rows.length) {
-    tabContent.innerHTML = '<div class="adm-empty">직접 등록된 신호등이 없습니다.</div>';
+    tabContent.innerHTML = '<div class="adm-empty">조건에 맞는 직접 등록 신호등이 없습니다.</div>';
     return;
   }
 
-  tabContent.innerHTML = rows.map(r => (
-    '<div class="adm-item">' +
-      '<div class="adm-item-main">' +
-        '<div class="adm-item-title">' +
-          '<span class="adm-badge ok">' + (r.cw.signalType === "car" ? "차량" : "보행") + '</span>' +
-          '<span>' + escapeHtml(r.cw.name) + '</span>' +
+  tabContent.innerHTML = rows.map(r => {
+    const delKey = "del:" + r.id;
+    const isArmed = armedActionKey === delKey;
+    return (
+      '<div class="adm-item">' +
+        '<div class="adm-item-main">' +
+          '<div class="adm-item-title">' +
+            '<span class="adm-badge ok">' + (r.cw.signalType === "car" ? "차량" : "보행") + '</span>' +
+            '<span>' + escapeHtml(r.cw.name) + '</span>' +
+          '</div>' +
+          '<div class="adm-item-sub">ID: ' + escapeHtml(r.id) + ' · ' + escapeHtml(r.cw.dong || "") + ' · (' + r.cw.lat + ', ' + r.cw.lon + ')</div>' +
         '</div>' +
-        '<div class="adm-item-sub">ID: ' + escapeHtml(r.id) + ' · ' + escapeHtml(r.cw.dong || "") + ' · (' + r.cw.lat + ', ' + r.cw.lon + ')</div>' +
-      '</div>' +
-      '<div class="adm-item-actions">' +
-        mapLinkHtml(r.meta) +
-        '<button type="button" class="adm-btn" data-act="edit-custom" data-id="' + escapeHtml(r.id) + '">이름·동 수정</button>' +
-        '<button type="button" class="adm-btn danger" data-act="del-custom" data-id="' + escapeHtml(r.id) + '">영구 삭제</button>' +
-      '</div>' +
-    '</div>'
-  )).join("");
+        '<div class="adm-item-actions">' +
+          mapLinkHtml(r.meta) +
+          '<button type="button" class="adm-btn" data-act="edit-custom" data-id="' + escapeHtml(r.id) + '">수정</button>' +
+          '<button type="button" class="adm-btn ' + (isArmed ? "armed" : "danger") + '" data-act="del-custom" data-id="' + escapeHtml(r.id) + '">' +
+            (isArmed ? "확인: 영구 삭제" : "영구 삭제") +
+          '</button>' +
+        '</div>' +
+      '</div>'
+    );
+  }).join("");
 }
 
 function renderHiddenTab() {
@@ -367,23 +470,107 @@ function renderManualTab() {
     return;
   }
 
-  tabContent.innerHTML = rows.slice(0, 100).map(r => (
-    '<div class="adm-item">' +
-      '<div class="adm-item-main">' +
-        '<div class="adm-item-title">' +
-          '<span class="adm-badge">' + escapeHtml(r.meta.region) + '</span>' +
-          '<span>' + escapeHtml(r.meta.name) + '</span>' +
-          (r.c ? '<span class="adm-badge ok">빨강 ' + r.c.red + '초 / 초록 ' + r.c.green + '초</span>' : '') +
+  tabContent.innerHTML = rows.slice(0, 100).map(r => {
+    const resetKey = "reset:" + r.id;
+    const isArmed = armedActionKey === resetKey;
+    return (
+      '<div class="adm-item">' +
+        '<div class="adm-item-main">' +
+          '<div class="adm-item-title">' +
+            '<span class="adm-badge sky">' + escapeHtml(r.meta.region) + '</span>' +
+            '<span>' + escapeHtml(r.meta.name) + '</span>' +
+            (r.c ? '<span class="adm-badge ok">빨강 ' + r.c.red + '초 / 초록 ' + r.c.green + '초</span>' : '') +
+          '</div>' +
+          '<div class="adm-item-sub">ID: ' + escapeHtml(r.id) + ' · 최근 동기화 ' + fmtDate(r.at) + '</div>' +
         '</div>' +
-        '<div class="adm-item-sub">ID: ' + escapeHtml(r.id) + ' · 최근 동기화 ' + fmtDate(r.at) + '</div>' +
-      '</div>' +
-      '<div class="adm-item-actions">' +
-        mapLinkHtml(r.meta) +
-        '<button type="button" class="adm-btn danger" data-act="reset-manual" data-id="' + escapeHtml(r.id) + '">수동 시간 초기화</button>' +
-      '</div>' +
-    '</div>'
-  )).join("");
+        '<div class="adm-item-actions">' +
+          mapLinkHtml(r.meta) +
+          '<button type="button" class="adm-btn ' + (isArmed ? "armed" : "danger") + '" data-act="reset-manual" data-id="' + escapeHtml(r.id) + '">' +
+            (isArmed ? "확인: 초기화" : "수동 시간 초기화") +
+          '</button>' +
+        '</div>' +
+      '</div>'
+    );
+  }).join("");
 }
+
+function openEditModal(id) {
+  const cur = fbState.custom?.[id];
+  if (!cur) return;
+  editId.value = id;
+  editName.value = cur.name || "";
+  editDong.value = cur.dong || "";
+  editType.value = cur.signalType === "car" ? "car" : "ped";
+  editLat.value = cur.lat ?? "";
+  editLon.value = cur.lon ?? "";
+  editModal.hidden = false;
+  editName.focus();
+}
+
+editForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const id = editId.value;
+  const cur = fbState.custom?.[id];
+  if (!cur) return;
+  const name = editName.value.trim();
+  const lat = Number(editLat.value);
+  const lon = Number(editLon.value);
+  if (!name || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+    showToast("이름과 좌표를 올바르게 입력해 주세요");
+    return;
+  }
+  const updated = {
+    ...cur,
+    name,
+    dong: editDong.value.trim(),
+    signalType: editType.value === "car" ? "car" : "ped",
+    lat,
+    lon,
+  };
+  try {
+    await adminWrite("custom/" + encodeURIComponent(id), "PUT", updated);
+    fbState.custom[id] = updated;
+    editModal.hidden = true;
+    showToast("신호등 정보를 저장했습니다");
+    renderDashboard();
+  } catch (err) {
+    showToast(err.message || "저장 실패");
+  }
+});
+
+document.getElementById("editCloseBtn")?.addEventListener("click", () => { editModal.hidden = true; });
+document.getElementById("editCancelBtn")?.addEventListener("click", () => { editModal.hidden = true; });
+
+function openRulesModal() {
+  const uid = session?.uid || "REPLACE_WITH_YOUR_ADMIN_UID";
+  rulesUidText.textContent = uid;
+  fetch("firebase.rules.json")
+    .then(r => (r.ok ? r.text() : ""))
+    .then(txt => {
+      rulesPreview.value = txt.replace(/REPLACE_WITH_YOUR_ADMIN_UID/g, uid);
+      rulesModal.hidden = false;
+    })
+    .catch(() => {
+      rulesPreview.value = '{\n  "rules": {\n    "state": {\n      "admin_hidden": {\n        ".write": "auth != null && auth.uid === \'' + uid + '\'"\n      }\n    }\n  }\n}';
+      rulesModal.hidden = false;
+    });
+}
+
+document.getElementById("btnShowRules")?.addEventListener("click", openRulesModal);
+document.getElementById("rulesCloseBtn")?.addEventListener("click", () => { rulesModal.hidden = true; });
+document.getElementById("btnCopyUid")?.addEventListener("click", async () => {
+  if (!session?.uid) return;
+  try {
+    await navigator.clipboard.writeText(session.uid);
+    showToast("UID를 복사했습니다");
+  } catch {}
+});
+document.getElementById("btnCopyRules")?.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(rulesPreview.value);
+    showToast("보안 규칙 전체를 복사했습니다");
+  } catch {}
+});
 
 tabContent.addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-act]");
@@ -405,54 +592,55 @@ tabContent.addEventListener("click", async (e) => {
       showToast("전역 숨김을 해제했습니다");
       renderDashboard();
     } else if (act === "clear-report") {
-      if (!confirm("해당 신고/피드백 기록을 초기화할까요?")) return;
-      await Promise.all([
-        adminWrite("missing_reports/" + encodeURIComponent(id), "DELETE"),
-        adminWrite("feedback/" + encodeURIComponent(id), "DELETE"),
-      ]);
-      if (fbState.missing_reports) delete fbState.missing_reports[id];
-      if (fbState.feedback) delete fbState.feedback[id];
-      showToast("신고 내역을 초기화했습니다");
-      renderDashboard();
+      armOrConfirm("clear:" + id, "신고 초기화", "확인: 초기화", async () => {
+        await Promise.all([
+          adminWrite("missing_reports/" + encodeURIComponent(id), "DELETE"),
+          adminWrite("feedback/" + encodeURIComponent(id), "DELETE"),
+        ]);
+        if (fbState.missing_reports) delete fbState.missing_reports[id];
+        if (fbState.feedback) delete fbState.feedback[id];
+        showToast("신고 내역을 초기화했습니다");
+        renderDashboard();
+      });
     } else if (act === "edit-custom") {
-      const cur = fbState.custom?.[id];
-      if (!cur) return;
-      const newName = prompt("새 신호등 이름:", cur.name || "");
-      if (newName === null || !newName.trim()) return;
-      const newDong = prompt("동/설명:", cur.dong || "");
-      if (newDong === null) return;
-      const updated = { ...cur, name: newName.trim(), dong: newDong.trim() };
-      await adminWrite("custom/" + encodeURIComponent(id), "PUT", updated);
-      fbState.custom[id] = updated;
-      showToast("신호등 정보를 수정했습니다");
-      renderDashboard();
+      openEditModal(id);
     } else if (act === "del-custom") {
-      if (!confirm("이 직접 등록 신호등을 영구 삭제할까요?")) return;
-      await Promise.all([
-        adminWrite("custom/" + encodeURIComponent(id), "DELETE"),
-        adminWrite("anchors/" + encodeURIComponent(id), "DELETE"),
-        adminWrite("cfgs/" + encodeURIComponent(id), "DELETE"),
-        adminWrite("positions/" + encodeURIComponent(id), "DELETE"),
-      ]);
-      if (fbState.custom) delete fbState.custom[id];
-      if (fbState.anchors) delete fbState.anchors[id];
-      if (fbState.cfgs) delete fbState.cfgs[id];
-      showToast("직접 등록 신호등을 삭제했습니다");
-      renderDashboard();
+      armOrConfirm("del:" + id, "영구 삭제", "확인: 영구 삭제", async () => {
+        await Promise.all([
+          adminWrite("custom/" + encodeURIComponent(id), "DELETE"),
+          adminWrite("anchors/" + encodeURIComponent(id), "DELETE"),
+          adminWrite("cfgs/" + encodeURIComponent(id), "DELETE"),
+          adminWrite("positions/" + encodeURIComponent(id), "DELETE"),
+        ]);
+        if (fbState.custom) delete fbState.custom[id];
+        if (fbState.anchors) delete fbState.anchors[id];
+        if (fbState.cfgs) delete fbState.cfgs[id];
+        showToast("직접 등록 신호등을 삭제했습니다");
+        renderDashboard();
+      });
     } else if (act === "reset-manual") {
-      if (!confirm("수동 측정 시간(anchor/cfg)을 초기화할까요?")) return;
-      await Promise.all([
-        adminWrite("anchors/" + encodeURIComponent(id), "DELETE"),
-        adminWrite("cfgs/" + encodeURIComponent(id), "DELETE"),
-      ]);
-      if (fbState.anchors) delete fbState.anchors[id];
-      if (fbState.cfgs) delete fbState.cfgs[id];
-      showToast("수동 시간을 초기화했습니다");
-      renderDashboard();
+      armOrConfirm("reset:" + id, "수동 시간 초기화", "확인: 초기화", async () => {
+        await Promise.all([
+          adminWrite("anchors/" + encodeURIComponent(id), "DELETE"),
+          adminWrite("cfgs/" + encodeURIComponent(id), "DELETE"),
+        ]);
+        if (fbState.anchors) delete fbState.anchors[id];
+        if (fbState.cfgs) delete fbState.cfgs[id];
+        showToast("수동 시간을 초기화했습니다");
+        renderDashboard();
+      });
     }
   } catch (err) {
     showToast(err.message || "작업 실패");
   }
+});
+
+admFilterChips.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-filter]");
+  if (!btn) return;
+  activeFilter = btn.dataset.filter;
+  renderFilterChips();
+  renderTab();
 });
 
 function syncAuthUI() {
@@ -485,7 +673,7 @@ loginForm.addEventListener("submit", async (e) => {
     saveSession(s);
     inpPassword.value = "";
     syncAuthUI();
-    showToast("관리자 로그인 완료");
+    showToast("운영자 로그인 완료");
   } catch (err) {
     loginError.textContent = err.message || "로그인에 실패했습니다";
     loginError.hidden = false;
@@ -505,20 +693,13 @@ document.getElementById("btnRefreshData")?.addEventListener("click", () => {
   loadAllData().then(() => showToast("최신 데이터를 불러왔습니다"));
 });
 
-document.getElementById("btnCopyUid")?.addEventListener("click", async () => {
-  if (!session?.uid) return;
-  try {
-    await navigator.clipboard.writeText(session.uid);
-    showToast("UID 복사됨: " + session.uid);
-  } catch {
-    prompt("내 관리자 UID:", session.uid);
-  }
-});
-
 document.querySelectorAll(".tab-btn").forEach(btn => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b === btn));
     activeTab = btn.dataset.tab;
+    activeFilter = "all";
+    armedActionKey = null;
+    renderFilterChips();
     renderTab();
   });
 });

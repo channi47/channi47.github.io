@@ -1,4 +1,5 @@
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body {
   margin: 0;
   padding: 0;
@@ -6,13 +7,14 @@ html, body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
 .admin-shell {
-  max-width: 980px;
+  max-width: 1020px;
   margin: 0 auto;
-  padding: 16px 14px 64px;
+  padding: 16px 14px 72px;
 }
 
 .admin-header {
@@ -44,6 +46,11 @@ html, body {
   font-size: 18px;
   font-weight: 900;
   letter-spacing: -0.02em;
+}
+.ah-sub {
+  font-size: 11.5px;
+  color: var(--text-dim);
+  margin-top: 2px;
 }
 .ah-right {
   display: flex;
@@ -82,6 +89,11 @@ html, body {
   color: var(--red);
   border-color: rgba(255, 77, 66, 0.4);
 }
+.adm-btn.armed {
+  background: var(--red);
+  color: #fff;
+  border-color: transparent;
+}
 .adm-btn.ghost {
   background: transparent;
 }
@@ -99,11 +111,11 @@ html, body {
 .login-wrap {
   display: flex;
   justify-content: center;
-  padding-top: 32px;
+  padding-top: 28px;
 }
 .login-card {
   width: 100%;
-  max-width: 420px;
+  max-width: 430px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
@@ -111,10 +123,21 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  box-shadow: var(--shadow-lg);
+}
+.login-lock-badge {
+  align-self: flex-start;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--sky);
 }
 .login-card h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: 19px;
 }
 .login-desc {
   margin: 0;
@@ -129,15 +152,21 @@ html, body {
   font-size: 12px;
   font-weight: 700;
   color: var(--text-sub);
+  flex: 1;
 }
-.adm-field input {
+.adm-field input, .adm-field select {
   width: 100%;
   padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid var(--border-strong);
   background: var(--bg);
   color: var(--text);
-  font-size: 14px;
+  font-size: 13.5px;
+}
+.adm-field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px;
 }
 .login-err {
   padding: 9px 11px;
@@ -167,7 +196,7 @@ html, body {
 /* Dashboard */
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
   gap: 10px;
   margin-top: 16px;
 }
@@ -215,6 +244,9 @@ html, body {
 
 .tab-toolbar {
   margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .adm-search {
   width: 100%;
@@ -224,6 +256,26 @@ html, body {
   background: var(--surface);
   color: var(--text);
   font-size: 13.5px;
+}
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fchip {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-sub);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.fchip.active {
+  background: rgba(56, 189, 248, 0.18);
+  color: var(--sky);
+  border-color: rgba(56, 189, 248, 0.45);
 }
 
 .tab-content {
@@ -243,6 +295,9 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+.adm-item.urgent {
+  border-color: rgba(245, 158, 11, 0.45);
 }
 .adm-item-main {
   min-width: 220px;
@@ -280,6 +335,7 @@ html, body {
 .adm-badge.danger { background: rgba(255, 77, 66, 0.18); color: var(--red); }
 .adm-badge.warn { background: rgba(245, 158, 11, 0.18); color: var(--yellow); }
 .adm-badge.ok { background: rgba(34, 229, 109, 0.16); color: var(--green); }
+.adm-badge.sky { background: rgba(56, 189, 248, 0.16); color: var(--sky); }
 
 .adm-empty {
   text-align: center;
@@ -289,6 +345,75 @@ html, body {
   background: var(--surface);
   border: 1px dashed var(--border);
   border-radius: 14px;
+}
+
+/* Modals */
+.adm-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 90;
+}
+.adm-modal-card {
+  width: 100%;
+  max-width: 460px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  box-shadow: var(--shadow-lg);
+}
+.adm-modal-card.wide {
+  max-width: 620px;
+}
+.adm-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.adm-modal-head h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.adm-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.adm-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+.uid-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+}
+.rules-textarea {
+  width: 100%;
+  background: var(--bg);
+  color: var(--text-sub);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  line-height: 1.45;
+  resize: vertical;
 }
 
 .adm-toast {
@@ -306,7 +431,7 @@ html, body {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s, transform 0.2s;
-  z-index: 100;
+  z-index: 120;
 }
 .adm-toast.show {
   opacity: 1;

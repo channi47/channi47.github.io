@@ -243,7 +243,7 @@ function renderRegionBubbles(map, now) {
   }
 }
 
-function buildCarPillHtml(signals) {
+function buildCarPillHtml(signals, maxItems = 6) {
   const parts = [];
   for (const s of signals) {
     if (s.isPed) continue;
@@ -260,7 +260,7 @@ function buildCarPillHtml(signals) {
         (secTxt !== "" ? '<span>' + secTxt + '</span>' : '') +
       '</span>'
     );
-    if (parts.length >= 6) break;
+    if (parts.length >= maxItems) break;
   }
   if (!parts.length) return "";
   return parts.join('<span class="car-pill-sep">·</span>');
@@ -540,7 +540,7 @@ function renderSeoulViewport(map, sw, ne, lv, now) {
     const centerEntry = seoulCenterOverlays[id];
     const summary = pickSummaryColor(extracted.signals, isPed);
     const isLearned = extracted.source === "learned";
-    const carHtml = !isPed ? buildCarPillHtml(extracted.signals) : "";
+    const carHtml = !isPed ? buildCarPillHtml(extracted.signals, lv === 5 ? 1 : 6) : "";
     const manualFallback = !extracted.hasData
       ? getManualStateForCw({ id: "seoul_" + id }, now)
       : null;
@@ -682,7 +682,7 @@ function renderSeoulViewport(map, sw, ne, lv, now) {
     if (centerEntry.lastKey !== centerKey) {
       centerEntry.lastKey = centerKey;
       const tierZ = isSel ? 26 : (extracted.source === "live" ? 20 : (isLearned || hasManual ? 17 : 12));
-      if (lv === 5 && effPhase === "unset") {
+      if (lv === 5 && (effPhase === "unset" || (!isPed && !carHtml && !hasManual))) {
         const col = PHASE_COLORS[effPhase].main;
         centerEntry.el.className = "sig-node-btn dot" + (isPed ? " ped" : " car") + (isSel ? " selected" : "");
         centerEntry.el.style.background = col;
@@ -693,6 +693,7 @@ function renderSeoulViewport(map, sw, ne, lv, now) {
         centerEntry.el.className =
           "sig-node-btn ped-pill " +
           effPhase +
+          (lv === 5 ? " compact" : "") +
           (isSel ? " selected" : "") +
           (isLearned && hasSig ? " learned" : "");
         centerEntry.el.textContent = hasSig ? fmtSec(effSec) : "";
@@ -707,6 +708,7 @@ function renderSeoulViewport(map, sw, ne, lv, now) {
         const finalCarHtml = carHtml || manualCarHtml;
         centerEntry.el.className =
           "sig-node-btn car-pill" +
+          (lv === 5 ? " compact" : "") +
           (finalCarHtml ? " live" : "") +
           (isSel ? " selected" : "") +
           (isLearned && carHtml ? " learned" : "");
@@ -784,22 +786,22 @@ function renderUlsanViewport(map, sw, ne, lv, now) {
     const entry = ulsanOverlays[id];
     const isSel = isSelected("ulsan", id);
     const summary = pickSummaryColor(extracted.signals, isPed);
-    const carHtml = !isPed ? buildCarPillHtml(extracted.signals) : "";
+    const carHtml = !isPed ? buildCarPillHtml(extracted.signals, lv === 5 ? 1 : 6) : "";
     const stateKey = [lv, isPed ? "ped" : "car", summary.phase, summary.sec ?? "", carHtml, isSel ? 1 : 0].join("|");
 
     if (entry.lastKey !== stateKey) {
       entry.lastKey = stateKey;
-      if (lv === 5 && summary.phase === "unset") {
+      if (lv === 5 && (summary.phase === "unset" || (!isPed && !carHtml))) {
         entry.el.className = "sig-node-btn dot" + (isPed ? " ped" : " car") + (isSel ? " selected" : "");
         entry.el.style.background = PHASE_COLORS[summary.phase].main;
         entry.el.innerHTML = "";
       } else if (isPed) {
         entry.el.style.background = "";
-        entry.el.className = "sig-node-btn ped-pill " + summary.phase + (isSel ? " selected" : "");
+        entry.el.className = "sig-node-btn ped-pill " + summary.phase + (lv === 5 ? " compact" : "") + (isSel ? " selected" : "");
         entry.el.textContent = fmtSec(summary.sec);
       } else {
         entry.el.style.background = "";
-        entry.el.className = "sig-node-btn car-pill" + (carHtml ? " live" : "") + (isSel ? " selected" : "");
+        entry.el.className = "sig-node-btn car-pill" + (lv === 5 ? " compact" : "") + (carHtml ? " live" : "") + (isSel ? " selected" : "");
         entry.el.innerHTML =
           carHtml ||
           '<span class="car-pill-item" style="color:#94a3b8;">' + arrowSvg("straight", 0, "#94a3b8") + '</span>';
@@ -824,7 +826,10 @@ export function syncViewport({ fromTick = false } = {}) {
   const map = getMap();
   if (!map) return;
   const bounds = map.getBounds();
-  if (!bounds) return;
+  if (!bounds) {
+    setTimeout(() => syncViewport({ fromTick }), 150);
+    return;
+  }
 
   const lv = map.getLevel();
   const sw = bounds.getSouthWest();
