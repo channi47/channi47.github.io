@@ -1664,38 +1664,37 @@ body.search-open .inline-banner {
   position: fixed;
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -100%);
   z-index: 42;
   pointer-events: none;
   display: none;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
 }
 .crosshair-pin.show { display: flex; }
 .ch-ring {
-  width: 44px;
-  height: 44px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   border: 2.5px solid var(--highlight);
-  background: rgba(254, 229, 0, 0.14);
+  background: rgba(254, 229, 0, 0.18);
   box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.65), 0 6px 18px rgba(0, 0, 0, 0.45);
 }
+.ch-stem {
+  width: 2.5px;
+  height: 16px;
+  background: var(--highlight);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.85);
+}
 .ch-dot {
-  position: absolute;
   width: 10px;
   height: 10px;
+  margin-top: -5px;
+  margin-bottom: -5px;
   border-radius: 50%;
   background: var(--highlight);
   border: 2px solid #0d1117;
-}
-.ch-stem {
-  position: absolute;
-  width: 2px;
-  height: 14px;
-  top: 50%;
-  margin-top: 22px;
-  background: rgba(254, 229, 0, 0.85);
-  box-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.85);
 }
 
 .picker-card {
