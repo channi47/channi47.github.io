@@ -1,0 +1,436 @@
+import { FB_STATE_BASE, LEARNED_TTL_MS, LS_KEYS } from "../config.js";
+import { computeManualState, getTodSlot, updateLearnedSnapshot } from "../signal-engine.js";
+import { store } from "../state.js";
+
+let fbState = { anchors: {}, cfgs: {}, positions: {}, custom: {}, hidden: {}, groups: {}, tod: {} };
+let eventSource = null;
+let seoulLearnedPreloaded = false;
+
+function cfgKey(id) { return LS_KEYS.cfgPrefix + id; }
+function anchorKey(id) { return LS_KEYS.anchorPrefix + id; }
+function posKey(id) { return LS_KEYS.posPrefix + id; }
+
+function readLS(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const v = JSON.parse(raw);
+    return v == null ? fallback : v;
+  } catch {
+    return fallback;
+  }
+}
+
+function fbPut(path, val) {
+  return fetch(FB_STATE_BASE + "/" + path + ".json", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(val),
+  }).catch(() => {});
+}
+
+function fbDelete(path) {
+  return fetch(FB_STATE_BASE + "/" + path + ".json", { method: "DELETE" }).catch(() => {});
+}
+
+// ===== LocalStorage + Firebase Anyang CRUD =====
+
+export function loadCustomCrosswalks() {
+  const arr = readLS(LS_KEYS.custom, []);
+  return Array.isArray(arr) ? arr : [];
+}
+
+export function loadHiddenSet() {
+  const arr = readLS(LS_KEYS.hidden, []);
+  return new Set(Array.isArray(arr) ? arr : []);
+}
+
+export function saveHiddenSet(set) {
+  const arr = Array.from(set);
+  try { localStorage.setItem(LS_KEYS.hidden, JSON.stringify(arr)); } catch {}
+  const mapObj = {};
+  arr.forEach(id => { mapObj[id] = true; });
+  fbState.hidden = mapObj;
+  fbPut("hidden", mapObj);
+  store.emit("anyang:changed");
+}
+
+export function resetAllHidden() {
+  try { localStorage.removeItem(LS_KEYS.hidden); } catch {}
+  fbState.hidden = {};
+  fbDelete("hidden");
+  store.emit("anyang:changed");
+}
+
+export function loadGroups() {
+  const g = readLS(LS_KEYS.groups, {});
+  return g && typeof g === "object" ? g : {};
+}
+
+export function saveGroupsMap(gmap) {
+  try { localStorage.setItem(LS_KEYS.groups, JSON.stringify(gmap)); } catch {}
+  fbState.groups = gmap;
+  fbPut("groups", gmap);
+  store.emit("anyang:changed");
+}
+
+export function getGroupMembers(id) {
+  const gmap = loadGroups();
+  for (const members of Object.values(gmap)) {
+    if (Array.isArray(members) && members.includes(id)) return members;
+  }
+  return [id];
+}
+
+export function loadTodAll() {
+  const t = readLS(LS_KEYS.tod, {});
+  return t && typeof t === "object" ? t : {};
+}
+
+export function loadTodForId(id) {
+  const all = loadTodAll();
+  const rec = all[id];
+  return rec && typeof rec === "object" ? rec : {};
+}
+
+function saveTodSlot(id, slot, patch) {
+  const all = loadTodAll();
+  if (!all[id] || typeof all[id] !== "object") all[id] = {};
+  const cur = all[id][slot] && typeof all[id][slot] === "object" ? all[id][slot] : {};
+  const next = { ...cur, ...patch };
+  all[id][slot] = next;
+  try { localStorage.setItem(LS_KEYS.tod, JSON.stringify(all)); } catch {}
+  if (!fbState.tod) fbState.tod = {};
+  if (!fbState.tod[id]) fbState.tod[id] = {};
+  fbState.tod[id][slot] = next;
+  fbPut("tod/" + encodeURIComponent(id) + "/" + slot, next);
+}
+
+export function loadCfg(cwOrId) {
+  const id = typeof cwOrId === "string" ? cwOrId : cwOrId.id;
+  const o = readLS(cfgKey(id), null);
+  if (o && o.red >= 10 && o.green >= 5) return o;
+  return { red: null, green: null, measured: false };
+}
+
+export function saveCfg(id, red, green, measured = true) {
+  const obj = { red: Math.round(red), green: Math.round(green), measured: !!measured };
+  const slot = getTodSlot(Date.now());
+  const members = getGroupMembers(id);
+  if (!fbState.cfgs) fbState.cfgs = {};
+  members.forEach(mid => {
+    try { localStorage.setItem(cfgKey(mid), JSON.stringify(obj)); } catch {}
+    fbState.cfgs[mid] = obj;
+    fbPut("cfgs/" + encodeURIComponent(mid), obj);
+    saveTodSlot(mid, slot, obj);
+  });
+  store.emit("anyang:changed");
+}
+
+export function loadAnchor(id) {
+  const o = readLS(anchorKey(id), null);
+  if (o && typeof o.ts === "number") return o;
+  return null;
+}
+
+export function saveAnchor(id, phase) {
+  const now = Date.now();
+  const obj = { phase, ts: now };
+  const slot = getTodSlot(now);
+  const members = getGroupMembers(id);
+  if (!fbState.anchors) fbState.anchors = {};
+  members.forEach(mid => {
+    try { localStorage.setItem(anchorKey(mid), JSON.stringify(obj)); } catch {}
+    fbState.anchors[mid] = obj;
+    fbPut("anchors/" + encodeURIComponent(mid), obj);
+    saveTodSlot(mid, slot, { phase, ts: now });
+  });
+  store.emit("anyang:changed");
+}
+
+export function copyAnchorToMembers(anchor, members) {
+  if (!anchor || !Array.isArray(members)) return;
+  if (!fbState.anchors) fbState.anchors = {};
+  members.forEach(mid => {
+    try { localStorage.setItem(anchorKey(mid), JSON.stringify(anchor)); } catch {}
+    fbState.anchors[mid] = anchor;
+    fbPut("anchors/" + encodeURIComponent(mid), anchor);
+  });
+  store.emit("anyang:changed");
+}
+
+export function resetSignal(id) {
+  const members = getGroupMembers(id);
+  const todAll = loadTodAll();
+  members.forEach(mid => {
+    try {
+      localStorage.removeItem(anchorKey(mid));
+      localStorage.removeItem(cfgKey(mid));
+    } catch {}
+    delete todAll[mid];
+    if (fbState.anchors) delete fbState.anchors[mid];
+    if (fbState.cfgs) delete fbState.cfgs[mid];
+    if (fbState.tod) delete fbState.tod[mid];
+    fbDelete("anchors/" + encodeURIComponent(mid));
+    fbDelete("cfgs/" + encodeURIComponent(mid));
+    fbDelete("tod/" + encodeURIComponent(mid));
+  });
+  try { localStorage.setItem(LS_KEYS.tod, JSON.stringify(todAll)); } catch {}
+  store.emit("anyang:changed");
+  return members.length;
+}
+
+export function getCwGeometry(cw) {
+  const p = readLS(posKey(cw.id), null);
+  if (p && typeof p.lat === "number" && typeof p.lon === "number") {
+    return { lat: p.lat, lng: p.lon, p1: p.p1, p2: p.p2, lengthNum: p.lengthNum, angle: p.angle };
+  }
+  return { lat: cw.lat, lng: cw.lon, p1: cw.p1, p2: cw.p2, lengthNum: cw.lengthNum, angle: cw.angle };
+}
+
+export function setCwGeometry(id, p1, p2) {
+  const cLat = (p1.lat + p2.lat) / 2;
+  const cLng = (p1.lng + p2.lng) / 2;
+  const cosLatM = 111320 * Math.cos(cLat * Math.PI / 180);
+  const dx = (p2.lng - p1.lng) * cosLatM;
+  const dy = -(p2.lat - p1.lat) * 111320;
+  const len = Math.max(4, Math.hypot(dx, dy));
+  const ang = ((Math.atan2(dy, dx) * 180) / Math.PI + 180) % 180;
+  const obj = {
+    lat: Number(cLat.toFixed(6)),
+    lon: Number(cLng.toFixed(6)),
+    p1: { lat: Number(p1.lat.toFixed(6)), lng: Number(p1.lng.toFixed(6)) },
+    p2: { lat: Number(p2.lat.toFixed(6)), lng: Number(p2.lng.toFixed(6)) },
+    lengthNum: Number(len.toFixed(1)),
+    angle: Number(ang.toFixed(1)),
+  };
+  try { localStorage.setItem(posKey(id), JSON.stringify(obj)); } catch {}
+  if (!fbState.positions) fbState.positions = {};
+  fbState.positions[id] = obj;
+  fbPut("positions/" + encodeURIComponent(id), obj);
+  store.emit("anyang:changed");
+  return obj;
+}
+
+export function addCustomCrosswalk(cw) {
+  const list = loadCustomCrosswalks();
+  list.push(cw);
+  try { localStorage.setItem(LS_KEYS.custom, JSON.stringify(list)); } catch {}
+  if (!fbState.custom) fbState.custom = {};
+  fbState.custom[cw.id] = cw;
+  fbPut("custom/" + encodeURIComponent(cw.id), cw);
+  store.allCrosswalks = store.baseCrosswalks.concat(list);
+  store.emit("anyang:changed");
+  store.emit("datasets:updated");
+}
+
+export function getManualStateForCw(cw, now = Date.now()) {
+  const curSlot = getTodSlot(now);
+  const todAll = loadTodAll();
+  const slotRec = (todAll[cw.id] && typeof todAll[cw.id] === "object") ? todAll[cw.id][curSlot] : null;
+  return computeManualState(
+    {
+      baseCfg: loadCfg(cw.id),
+      baseAnchor: loadAnchor(cw.id),
+      slotRec,
+    },
+    now
+  );
+}
+
+// ===== Firebase Mirror & Live SSE =====
+
+function applyFbMirror() {
+  if (fbState.groups && typeof fbState.groups === "object") {
+    try { localStorage.setItem(LS_KEYS.groups, JSON.stringify(fbState.groups)); } catch {}
+  }
+  if (fbState.tod && typeof fbState.tod === "object") {
+    try { localStorage.setItem(LS_KEYS.tod, JSON.stringify(fbState.tod)); } catch {}
+  }
+  if (fbState.anchors && typeof fbState.anchors === "object") {
+    Object.entries(fbState.anchors).forEach(([id, v]) => {
+      if (v && typeof v.ts === "number") {
+        try { localStorage.setItem(anchorKey(id), JSON.stringify(v)); } catch {}
+      }
+    });
+  }
+  if (fbState.cfgs && typeof fbState.cfgs === "object") {
+    Object.entries(fbState.cfgs).forEach(([id, v]) => {
+      if (v && v.red >= 10 && v.green >= 5) {
+        try { localStorage.setItem(cfgKey(id), JSON.stringify(v)); } catch {}
+      }
+    });
+  }
+  if (fbState.positions && typeof fbState.positions === "object") {
+    Object.entries(fbState.positions).forEach(([id, v]) => {
+      if (v && typeof v.lat === "number" && typeof v.lon === "number") {
+        try { localStorage.setItem(posKey(id), JSON.stringify(v)); } catch {}
+      }
+    });
+  }
+  if (fbState.hidden && typeof fbState.hidden === "object") {
+    const hList = Object.keys(fbState.hidden).filter(k => fbState.hidden[k]);
+    try { localStorage.setItem(LS_KEYS.hidden, JSON.stringify(hList)); } catch {}
+  }
+  if (fbState.custom && typeof fbState.custom === "object") {
+    const cList = Object.values(fbState.custom).filter(v => v && v.id);
+    try { localStorage.setItem(LS_KEYS.custom, JSON.stringify(cList)); } catch {}
+    if (store.baseCrosswalks.length) {
+      store.allCrosswalks = store.baseCrosswalks.concat(cList);
+      store.emit("datasets:updated");
+    }
+  }
+  store.emit("anyang:changed");
+}
+
+function removeMirroredKey(section, id) {
+  try {
+    if (section === "anchors") localStorage.removeItem(anchorKey(id));
+    else if (section === "cfgs") localStorage.removeItem(cfgKey(id));
+    else if (section === "positions") localStorage.removeItem(posKey(id));
+  } catch {}
+}
+
+function setConnected(ok) {
+  if (store.fbConnected !== ok) {
+    store.fbConnected = ok;
+    store.emit("fb:status", ok);
+  }
+}
+
+export function startFirebaseSync() {
+  fetch(FB_STATE_BASE + ".json")
+    .then(r => (r.ok ? r.json() : null))
+    .then(data => {
+      if (data && typeof data === "object") {
+        fbState = { anchors: {}, cfgs: {}, positions: {}, custom: {}, hidden: {}, groups: {}, tod: {}, ...data };
+        applyFbMirror();
+      }
+      setConnected(true);
+    })
+    .catch(() => setConnected(false));
+
+  if (eventSource) {
+    try { eventSource.close(); } catch {}
+  }
+  try {
+    eventSource = new EventSource(FB_STATE_BASE + ".json");
+    const handleMsg = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (!msg || msg.data === undefined) return;
+        setConnected(true);
+        if (msg.path === "/") {
+          fbState = { anchors: {}, cfgs: {}, positions: {}, custom: {}, hidden: {}, groups: {}, tod: {}, ...(msg.data || {}) };
+          applyFbMirror();
+          return;
+        }
+        const parts = msg.path.split("/").filter(Boolean);
+        // Ignore learned_cycles stream events here; handled by learned cache
+        if (parts[0] === "learned_cycles" || parts[0] === "state") return;
+
+        if (parts.length === 1) {
+          fbState[parts[0]] = msg.data || {};
+          applyFbMirror();
+        } else if (parts.length === 2) {
+          if (!fbState[parts[0]]) fbState[parts[0]] = {};
+          if (msg.data === null) {
+            delete fbState[parts[0]][parts[1]];
+            removeMirroredKey(parts[0], parts[1]);
+          } else {
+            fbState[parts[0]][parts[1]] = msg.data;
+          }
+          applyFbMirror();
+        } else if (parts.length === 3) {
+          if (!fbState[parts[0]]) fbState[parts[0]] = {};
+          if (!fbState[parts[0]][parts[1]]) fbState[parts[0]][parts[1]] = {};
+          if (msg.data === null) delete fbState[parts[0]][parts[1]][parts[2]];
+          else fbState[parts[0]][parts[1]][parts[2]] = msg.data;
+          applyFbMirror();
+        }
+      } catch {}
+    };
+    eventSource.addEventListener("put", handleMsg);
+    eventSource.addEventListener("patch", handleMsg);
+    eventSource.onerror = () => setConnected(false);
+  } catch {
+    setConnected(false);
+  }
+}
+
+// ===== Learned Cycles (Clean path + Legacy /state/state/ read fallback) =====
+
+function learnedUrl(region, id, slot) {
+  return FB_STATE_BASE + "/learned_cycles/" + encodeURIComponent(region) + "/" + encodeURIComponent(id) + "/" + slot + ".json";
+}
+
+function legacyLearnedUrl(region, id, slot) {
+  return FB_STATE_BASE + "/state/learned_cycles/" + encodeURIComponent(region) + "/" + encodeURIComponent(id) + "/" + slot + ".json";
+}
+
+export function saveLearnedSnapshot(region, id, dirMap) {
+  const now = Date.now();
+  const slot = getTodSlot(now);
+  const key = region + ":" + id;
+  const prev = store.learnedMem[key];
+  const { snapshot, changed } = updateLearnedSnapshot(prev, dirMap, now, slot);
+  store.learnedMem[key] = snapshot;
+  if (changed) {
+    fetch(learnedUrl(region, id, slot), {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(snapshot),
+    }).catch(() => {});
+  }
+}
+
+export async function loadLearnedSnapshot(region, id) {
+  const key = region + ":" + id;
+  const slot = getTodSlot();
+  const mem = store.learnedMem[key];
+  if (mem && mem.slot === slot && (Date.now() - mem.at) < LEARNED_TTL_MS) return mem;
+
+  for (const url of [learnedUrl(region, id, slot), legacyLearnedUrl(region, id, slot)]) {
+    try {
+      const r = await fetch(url);
+      if (!r.ok) continue;
+      const data = await r.json();
+      if (data && data.slot === slot && data.dirs) {
+        store.learnedMem[key] = data;
+        return data;
+      }
+    } catch {}
+  }
+  return null;
+}
+
+export async function preloadAllLearnedSeoul() {
+  if (seoulLearnedPreloaded) return;
+  seoulLearnedPreloaded = true;
+  const slot = getTodSlot();
+  const urls = [
+    FB_STATE_BASE + "/learned_cycles/seoul.json",
+    FB_STATE_BASE + "/state/learned_cycles/seoul.json",
+  ];
+  try {
+    const results = await Promise.allSettled(
+      urls.map(u => fetch(u).then(r => (r.ok ? r.json() : null)).catch(() => null))
+    );
+    let cnt = 0;
+    for (const res of results) {
+      const tree = res.status === "fulfilled" ? res.value : null;
+      if (!tree || typeof tree !== "object") continue;
+      for (const [id, bySlot] of Object.entries(tree)) {
+        const rec = bySlot && bySlot[slot];
+        if (!rec || !rec.dirs) continue;
+        const key = "seoul:" + id;
+        const existing = store.learnedMem[key];
+        if (!existing || (rec.at || 0) > (existing.at || 0)) {
+          store.learnedMem[key] = rec;
+          cnt++;
+        }
+      }
+    }
+    if (cnt > 0) store.emit("seoul:updated");
+  } catch {}
+}

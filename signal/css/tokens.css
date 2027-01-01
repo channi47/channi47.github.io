@@ -1,0 +1,46 @@
+:root {
+  --bg-0: #0a0e13;
+  --bg-1: #121820;
+  --bg-2: #19212c;
+  --bg-3: #232d3b;
+  --glass: rgba(14, 19, 26, 0.92);
+  --glass-strong: rgba(13, 18, 25, 0.97);
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text: #f3f6fa;
+  --text-sub: #c2ccd8;
+  --text-dim: #8b98a9;
+
+  --green: #22e56d;
+  --green-deep: #15803d;
+  --green-dim: rgba(34, 229, 109, 0.16);
+  --green-glow: rgba(34, 229, 109, 0.42);
+
+  --yellow: #f59e0b;
+  --yellow-deep: #b45309;
+  --yellow-dim: rgba(245, 158, 11, 0.18);
+  --yellow-glow: rgba(245, 158, 11, 0.42);
+
+  --red: #ff4d42;
+  --red-deep: #b91c1c;
+  --red-dim: rgba(255, 77, 66, 0.16);
+  --red-glow: rgba(255, 77, 66, 0.44);
+
+  --sky: #38bdf8;
+  --sky-dim: rgba(56, 189, 248, 0.16);
+  --unset: #64748b;
+  --unset-dim: rgba(100, 116, 139, 0.16);
+  --highlight: #fee500;
+
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
+  --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.32);
+  --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.46);
+  --shadow-lg: 0 16px 46px rgba(0, 0, 0, 0.6);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+}

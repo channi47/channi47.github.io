@@ -1,0 +1,207 @@
+import { REGIONS } from "../config.js";
+import { searchLocations } from "../search-index.js";
+import { store } from "../state.js";
+import { getMapCenter, panToLocation } from "../map/kakao-map.js";
+
+function fmtDist(m) {
+  if (m == null || !Number.isFinite(m)) return "";
+  if (m < 1000) return Math.round(m) + "m";
+  return (m / 1000).toFixed(1) + "km";
+}
+
+function escapeHtml(s) {
+  return String(s || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+export function initSearchUI({ onSelectLocation, onEnsureDatasets }) {
+  const input = document.getElementById("searchInput");
+  const clearBtn = document.getElementById("searchClear");
+  const panel = document.getElementById("searchPanel");
+  const body = document.getElementById("searchBody");
+  if (!input || !panel || !body) return {};
+
+  let open = false;
+  let activeIdx = -1;
+  let currentItems = [];
+
+  function setOpen(next) {
+    open = next;
+    panel.classList.toggle("open", open);
+    if (open) {
+      if (onEnsureDatasets) onEnsureDatasets();
+      renderPanel();
+    } else {
+      activeIdx = -1;
+    }
+  }
+
+  function pickItem(item) {
+    store.addRecentSearch(item);
+    input.value = "";
+    clearBtn.hidden = true;
+    setOpen(false);
+    input.blur();
+    if (onSelectLocation) onSelectLocation(item);
+  }
+
+  function renderPanel() {
+    const q = input.value.trim();
+    clearBtn.hidden = !q;
+
+    if (!q) {
+      currentItems = store.recentSearches.slice(0, 8);
+      activeIdx = -1;
+
+      const chipsHtml =
+        '<div class="search-section-head"><span>지역 바로가기</span></div>' +
+        '<div class="search-region-chips">' +
+          Object.values(REGIONS).map(rg =>
+            '<button type="button" class="region-chip" data-region="' + rg.id + '">' +
+              '<span class="rc-dot" style="background:' + rg.color + ';"></span>' +
+              '<span>' + rg.name + '</span>' +
+              '<span class="rc-sub">' + (rg.supportsPed && rg.supportsCar ? "보행·차량" : (rg.supportsPed ? "보행" : "차량")) + '</span>' +
+            '</button>'
+          ).join("") +
+        '</div>';
+
+      let recentHtml = "";
+      if (currentItems.length) {
+        recentHtml =
+          '<div class="search-section-head">' +
+            '<span>최근 검색</span>' +
+            '<button type="button" class="text-link-btn" id="clearRecentBtn">지우기</button>' +
+          '</div>' +
+          '<div class="search-list">' +
+            currentItems.map((it, i) =>
+              '<button type="button" class="search-item" data-idx="' + i + '">' +
+                '<span class="region-tag ' + it.region + '">' + escapeHtml(it.regionLabel || it.region) + '</span>' +
+                '<span class="si-main">' +
+                  '<span class="si-name">' + escapeHtml(it.name) + '</span>' +
+                  '<span class="si-sub">' + escapeHtml(it.sub) + '</span>' +
+                '</span>' +
+              '</button>'
+            ).join("") +
+          '</div>';
+      } else {
+        recentHtml =
+          '<div class="search-empty-hint">교차로 이름, 동/도로명, 초성(예: <b>ㅂㅁㅅㄱㄹ</b>, <b>ㄱㅇㅌ</b>)으로<br>전국 3,527곳 신호등을 바로 찾아보세요.</div>';
+      }
+
+      body.innerHTML = chipsHtml + recentHtml;
+      bindPanelHandlers();
+      return;
+    }
+
+    const ref = store.gps.active && store.gps.lat != null
+      ? { lat: store.gps.lat, lng: store.gps.lng }
+      : getMapCenter();
+
+    currentItems = searchLocations(store.searchIndex, q, ref, 20);
+    activeIdx = currentItems.length ? 0 : -1;
+
+    if (!currentItems.length) {
+      body.innerHTML = '<div class="search-empty-hint"><b>"' + escapeHtml(q) + '"</b>에 해당하는 신호등을 찾지 못했어요.</div>';
+      return;
+    }
+
+    body.innerHTML =
+      '<div class="search-section-head"><span>검색 결과 ' + currentItems.length + '건</span></div>' +
+      '<div class="search-list">' +
+        currentItems.map((it, i) =>
+          '<button type="button" class="search-item' + (i === activeIdx ? " active" : "") + '" data-idx="' + i + '">' +
+            '<span class="region-tag ' + it.region + '">' + escapeHtml(it.regionLabel) + '</span>' +
+            '<span class="si-main">' +
+              '<span class="si-name">' + escapeHtml(it.name) + '</span>' +
+              '<span class="si-sub">' + escapeHtml(it.sub) + '</span>' +
+            '</span>' +
+            (it.dist != null ? '<span class="si-dist">' + fmtDist(it.dist) + '</span>' : '') +
+          '</button>'
+        ).join("") +
+      '</div>';
+
+    bindPanelHandlers();
+  }
+
+  function bindPanelHandlers() {
+    body.querySelectorAll(".region-chip").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const rg = REGIONS[btn.dataset.region];
+        if (!rg) return;
+        setOpen(false);
+        input.blur();
+        panToLocation(rg.center.lat, rg.center.lng, rg.lv);
+      });
+    });
+
+    const clearRecent = body.querySelector("#clearRecentBtn");
+    if (clearRecent) {
+      clearRecent.addEventListener("click", () => {
+        store.clearRecentSearches();
+        renderPanel();
+      });
+    }
+
+    body.querySelectorAll(".search-item").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.idx);
+        if (currentItems[idx]) pickItem(currentItems[idx]);
+      });
+    });
+  }
+
+  input.addEventListener("focus", () => setOpen(true));
+  input.addEventListener("input", () => {
+    if (!open) setOpen(true);
+    else renderPanel();
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      setOpen(false);
+      input.blur();
+      return;
+    }
+    if (!open || !currentItems.length) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      activeIdx = (activeIdx + 1) % currentItems.length;
+      updateActiveHighlight();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      activeIdx = (activeIdx - 1 + currentItems.length) % currentItems.length;
+      updateActiveHighlight();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const target = currentItems[Math.max(0, activeIdx)];
+      if (target) pickItem(target);
+    }
+  });
+
+  function updateActiveHighlight() {
+    body.querySelectorAll(".search-item").forEach((el, idx) => {
+      el.classList.toggle("active", idx === activeIdx);
+      if (idx === activeIdx) el.scrollIntoView({ block: "nearest" });
+    });
+  }
+
+  clearBtn.addEventListener("click", () => {
+    input.value = "";
+    clearBtn.hidden = true;
+    input.focus();
+    renderPanel();
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!open) return;
+    if (!e.target.closest("#searchWrap")) setOpen(false);
+  });
+
+  store.on("datasets:updated", () => {
+    if (open && input.value.trim()) renderPanel();
+  });
+
+  return { close: () => setOpen(false) };
+}

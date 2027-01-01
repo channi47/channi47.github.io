@@ -1,0 +1,18 @@
+{
+  "name": "실시간 신호등",
+  "short_name": "실시간 신호등",
+  "description": "전국 보행자 횡단보도·차량 신호등 실시간 잔여시간 지도",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0a0e13",
+  "theme_color": "#0a0e13",
+  "lang": "ko",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

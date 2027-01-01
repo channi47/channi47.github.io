@@ -1,0 +1,75 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "state": {
+      ".read": true,
+      "anchors": {
+        "$id": {
+          ".write": "newData.val() === null || (newData.hasChildren(['phase', 'ts']) && (newData.child('phase').val() === 'red' || newData.child('phase').val() === 'green') && newData.child('ts').isNumber() && newData.child('ts').val() > 1700000000000 && newData.child('ts').val() < 2100000000000)"
+        }
+      },
+      "cfgs": {
+        "$id": {
+          ".write": "newData.val() === null || (newData.hasChildren(['red', 'green']) && newData.child('red').isNumber() && newData.child('red').val() >= 10 && newData.child('red').val() <= 300 && newData.child('green').isNumber() && newData.child('green').val() >= 5 && newData.child('green').val() <= 180 && (!newData.hasChild('measured') || newData.child('measured').isBoolean()))"
+        }
+      },
+      "positions": {
+        "$id": {
+          ".write": "newData.val() === null || (newData.hasChildren(['lat', 'lon']) && newData.child('lat').isNumber() && newData.child('lat').val() >= 33 && newData.child('lat').val() <= 39 && newData.child('lon').isNumber() && newData.child('lon').val() >= 124 && newData.child('lon').val() <= 132)"
+        }
+      },
+      "custom": {
+        "$id": {
+          ".write": "newData.val() === null || (newData.hasChildren(['id', 'name', 'lat', 'lon']) && newData.child('id').isString() && newData.child('id').val().length <= 64 && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 80 && newData.child('lat').isNumber() && newData.child('lat').val() >= 33 && newData.child('lat').val() <= 39 && newData.child('lon').isNumber() && newData.child('lon').val() >= 124 && newData.child('lon').val() <= 132)"
+        }
+      },
+      "hidden": {
+        ".write": "newData.val() === null || true",
+        "$id": {
+          ".validate": "newData.isBoolean()"
+        }
+      },
+      "groups": {
+        ".write": true,
+        "$gid": {
+          "$idx": {
+            ".validate": "newData.isString() && newData.val().length <= 64"
+          }
+        }
+      },
+      "tod": {
+        "$id": {
+          "$slot": {
+            ".write": "$slot === 'morning' || $slot === 'day' || $slot === 'evening' || $slot === 'night'",
+            ".validate": "newData.val() === null || ((!newData.hasChild('red') || (newData.child('red').isNumber() && newData.child('red').val() >= 10 && newData.child('red').val() <= 300)) && (!newData.hasChild('green') || (newData.child('green').isNumber() && newData.child('green').val() >= 5 && newData.child('green').val() <= 180)) && (!newData.hasChild('phase') || newData.child('phase').val() === 'red' || newData.child('phase').val() === 'green') && (!newData.hasChild('ts') || newData.child('ts').isNumber()))"
+          }
+        }
+      },
+      "learned_cycles": {
+        "$region": {
+          "$id": {
+            "$slot": {
+              ".write": "($region === 'seoul' || $region === 'ulsan' || $region === 'anyang') && ($slot === 'morning' || $slot === 'day' || $slot === 'evening' || $slot === 'night')",
+              ".validate": "newData.hasChildren(['slot', 'at', 'dirs']) && newData.child('slot').val() === $slot && newData.child('at').isNumber() && newData.child('at').val() > 1700000000000",
+              "dirs": {
+                "$dirKey": {
+                  ".validate": "newData.hasChildren(['phase', 'remSec', 'at']) && (newData.child('phase').val() === 'green' || newData.child('phase').val() === 'red' || newData.child('phase').val() === 'yellow') && newData.child('remSec').isNumber() && newData.child('remSec').val() >= 0 && newData.child('remSec').val() <= 300 && (!newData.hasChild('greenSec') || newData.child('greenSec').val() === null || (newData.child('greenSec').isNumber() && newData.child('greenSec').val() >= 5 && newData.child('greenSec').val() <= 240)) && (!newData.hasChild('redSec') || newData.child('redSec').val() === null || (newData.child('redSec').isNumber() && newData.child('redSec').val() >= 5 && newData.child('redSec').val() <= 240))"
+                }
+              }
+            }
+          }
+        }
+      },
+      "state": {
+        "learned_cycles": {
+          ".read": true,
+          ".write": false
+        }
+      },
+      "$other": {
+        ".write": false
+      }
+    }
+  }
+}
