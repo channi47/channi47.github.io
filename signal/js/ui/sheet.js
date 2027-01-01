@@ -708,8 +708,8 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
     lastRenderKey = domKey;
 
     if (!extracted.hasData) {
-      const noLiveItem = isSeoul && store.seoulLive[meta.id] && store.seoulLive[meta.id].item === null;
-      bodyEl.innerHTML = noLiveItem
+      const fetchDone = isSeoul ? store.seoulLive[meta.id] !== undefined : store.ulsanFetchedAt > 0;
+      bodyEl.innerHTML = fetchDone
         ? '<div class="empty-cta-card">' +
             '<div class="ecc-emoji">🚦</div>' +
             '<div class="ecc-title">아직 실시간 정보가 없는 신호등이에요</div>' +
