@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  calibrateManualCycleOnSync,
   computeManualState,
   computeWalkAdvice,
   extractSeoulSignals,
@@ -225,4 +226,53 @@ test("Nationwide choseong search index & cleaned JSON dataset integrity", () => 
 
   const rAnyang = searchLocations(idx, "한가람");
   assert.ok(rAnyang.some(r => r.region === "anyang" && r.name.includes("한가람")));
+});
+
+test("calibrateManualCycleOnSync auto-corrects +1s and -1s cycle drift after multiple cycles", () => {
+  // Choose a timestamp well inside a single TOD slot (10:00 KST)
+  const baseTs = new Date("2027-01-01T10:00:00+09:00").getTime();
+
+  // Case 1: Stored total is 119s (89s red + 30s green), actual is 120s.
+  // After 10 cycles (1200s), user taps "just turned red". Expected drift = +10s -> deltaTotal = +1s.
+  const calPlus = calibrateManualCycleOnSync(
+    {
+      baseCfg: { red: 89, green: 30, measured: true },
+      baseAnchor: { phase: "red", ts: baseTs },
+      slotRec: null,
+    },
+    "red",
+    baseTs + 1200 * 1000
+  );
+  assert.ok(calPlus);
+  assert.equal(calPlus.deltaTotal, 1);
+  assert.equal(calPlus.red, 90);
+  assert.equal(calPlus.green, 30);
+
+  // Case 2: Stored total is 121s (91s red + 30s green), actual is 120s.
+  // After 10 cycles (1200s), user taps "just turned red". Expected drift = -10s -> deltaTotal = -1s.
+  const calMinus = calibrateManualCycleOnSync(
+    {
+      baseCfg: { red: 91, green: 30, measured: true },
+      baseAnchor: { phase: "red", ts: baseTs },
+      slotRec: null,
+    },
+    "red",
+    baseTs + 1200 * 1000
+  );
+  assert.ok(calMinus);
+  assert.equal(calMinus.deltaTotal, -1);
+  assert.equal(calMinus.red, 90);
+  assert.equal(calMinus.green, 30);
+
+  // Case 3: Too recent (under 2 cycles) -> should not alter cycle length
+  const tooSoon = calibrateManualCycleOnSync(
+    {
+      baseCfg: { red: 89, green: 30, measured: true },
+      baseAnchor: { phase: "red", ts: baseTs },
+      slotRec: null,
+    },
+    "red",
+    baseTs + 120 * 1000
+  );
+  assert.equal(tooSoon, null);
 });

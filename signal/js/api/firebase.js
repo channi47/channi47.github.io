@@ -1,5 +1,5 @@
 import { FB_STATE_BASE, LEARNED_TTL_MS, LS_KEYS } from "../config.js";
-import { computeManualState, getTodSlot, updateLearnedSnapshot } from "../signal-engine.js";
+import { calibrateManualCycleOnSync, computeManualState, getTodSlot, updateLearnedSnapshot } from "../signal-engine.js";
 import { store } from "../state.js";
 
 const LS_DEVICE_ID = "sig_v2_device_id";
@@ -242,9 +242,9 @@ export function loadAnchor(id) {
   return null;
 }
 
-export function saveAnchor(id, phase) {
+export function saveAnchor(id, phase, customTs = null) {
   if (isCurrentUserBlocked()) return;
-  const now = Date.now();
+  const now = typeof customTs === "number" && !Number.isNaN(customTs) ? customTs : Date.now();
   const obj = { phase, ts: now, by: getClientIdentity() };
   const slot = getTodSlot(now);
   const members = getGroupMembers(id);
@@ -258,6 +258,27 @@ export function saveAnchor(id, phase) {
     if (mid === id) recordAuditLog("anchor", mid, prev || null, obj);
   });
   store.emit("anyang:changed");
+}
+
+export function syncAndAutoCalibrateAnchor(id, phase, now = Date.now()) {
+  if (isCurrentUserBlocked()) return null;
+  const curSlot = getTodSlot(now);
+  const todAll = loadTodAll();
+  const slotRec = (todAll[id] && typeof todAll[id] === "object") ? todAll[id][curSlot] : null;
+  const cal = calibrateManualCycleOnSync(
+    {
+      baseCfg: loadCfg(id),
+      baseAnchor: loadAnchor(id),
+      slotRec,
+    },
+    phase,
+    now
+  );
+  if (cal) {
+    saveCfg(id, cal.red, cal.green, true);
+  }
+  saveAnchor(id, phase, now);
+  return cal;
 }
 
 export function copyAnchorToMembers(anchor, members) {

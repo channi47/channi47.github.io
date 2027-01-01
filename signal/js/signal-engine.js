@@ -471,6 +471,54 @@ export function computeManualState({ baseCfg, baseAnchor, slotRec }, now = Date.
 }
 
 /**
+ * When a user taps "just turned green/red" on an already-calibrated manual signal,
+ * infer and correct integer-second cycle drift (e.g. 119s -> 120s) from accumulated offset.
+ * Returns null if drift is too small, too large (likely TOD/manual mismatch), or too recent.
+ */
+export function calibrateManualCycleOnSync(stateInput, newPhase, now = Date.now()) {
+  const cur = computeManualState(stateInput, now);
+  if (!cur.hasCycle || !cur.anchor || !cur.slotMatch) return null;
+  if (newPhase !== "red" && newPhase !== "green") return null;
+
+  const elapsedSec = (now - cur.anchor.ts) / 1000;
+  const total = cur.cfg.red + cur.cfg.green;
+  if (elapsedSec < total * 2 || elapsedSec > 21600) return null;
+
+  const offset = cur.anchor.phase === newPhase
+    ? 0
+    : (cur.anchor.phase === "red" ? cur.cfg.red : cur.cfg.green);
+  const cycles = Math.round((elapsedSec - offset) / total);
+  if (cycles < 2) return null;
+
+  const driftSec = elapsedSec - (cycles * total + offset);
+  const maxDrift = Math.min(25, total * 0.25);
+  if (Math.abs(driftSec) < 0.8 || Math.abs(driftSec) > maxDrift) return null;
+
+  const perCycle = driftSec / cycles;
+  const rawDelta = Math.sign(perCycle) * Math.round(Math.abs(perCycle));
+  const deltaTotal = Math.max(-3, Math.min(3, rawDelta));
+  if (!deltaTotal) return null;
+
+  let newRed = cur.cfg.red;
+  let newGreen = cur.cfg.green;
+  if (newRed + deltaTotal >= 10 && newRed + deltaTotal <= 300) {
+    newRed += deltaTotal;
+  } else if (newGreen + deltaTotal >= 5 && newGreen + deltaTotal <= 180) {
+    newGreen += deltaTotal;
+  } else {
+    return null;
+  }
+
+  return {
+    red: newRed,
+    green: newGreen,
+    deltaTotal,
+    cycles,
+    driftSec: Math.round(driftSec * 10) / 10,
+  };
+}
+
+/**
  * Resolve intersection direction geometry transparently through `{"ref": "<canonicalKey>"}` aliases.
  */
 export function resolveDirGeometry(ix, dirKey) {

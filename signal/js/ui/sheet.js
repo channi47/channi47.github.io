@@ -25,6 +25,7 @@ import {
   saveHiddenSet,
   submitMissingReport,
   submitSignalFeedback,
+  syncAndAutoCalibrateAnchor,
   syncGroupFromLeader,
 } from "../api/firebase.js";
 import { fetchSeoulLive, getSeoulError, pollUlsanLive } from "../api/relay.js";
@@ -408,7 +409,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
           '</button>' +
           '<button type="button" class="wiz-alt-link" id="recCancelBtn">다시 처음부터 할래요</button>' +
         '</div>';
-    } else {
+    } else if (recState.step === 2) {
       const firstSec = Math.max(1, Math.round((recState.t2 - recState.t1) / 1000));
       const finalIsRed = recState.firstPhase === "red";
       bodyHtml =
@@ -420,9 +421,47 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
           '<div class="wiz-question">거의 다 됐어요!<br>다시 ' + (finalIsRed ? '빨강불' : '초록불') + '이 되면 눌러 주세요</div>' +
           '<div class="wiz-stopwatch" id="recTimerVal">' + recTimeStr + '</div>' +
           '<button type="button" class="wiz-action-big ' + (finalIsRed ? 'red' : 'green') + '" id="recNextBtn">' +
-            (finalIsRed ? '다시 빨강불! 저장하고 공유하기' : '다시 초록불! 저장하고 공유하기') +
+            (finalIsRed ? '다시 빨강불! 측정 끝내기' : '다시 초록불! 측정 끝내기') +
           '</button>' +
           '<button type="button" class="wiz-alt-link" id="recCancelBtn">취소하기</button>' +
+        '</div>';
+    } else {
+      const rVal = recState.red || 90;
+      const gVal = recState.green || 30;
+      const snapR = Math.max(10, Math.min(300, Math.round(rVal / 5) * 5));
+      const snapG = Math.max(5, Math.min(180, Math.round(gVal / 5) * 5));
+      const canSnap5 = (rVal !== snapR || gVal !== snapG);
+      bodyHtml =
+        '<div class="wizard-card">' +
+          '<div class="wiz-top-row">' +
+            '<span class="wiz-step-pill done">측정 완료</span>' +
+            '<span class="wiz-step-pill active">숫자 다듬기 (총 ' + (rVal + gVal) + '초)</span>' +
+          '</div>' +
+          '<div class="wiz-question">측정한 시간을 확인해 주세요</div>' +
+          '<div class="wiz-desc">버튼을 조금 일찍/늦게 눌러 1초 어긋났다면 저장 전에 다듬을 수 있어요.</div>' +
+          '<div class="wiz-tune-grid">' +
+            '<div class="wiz-tune-row red">' +
+              '<span class="wtr-label">빨강불</span>' +
+              '<div class="wtr-ctrl">' +
+                '<button type="button" class="wtr-btn" id="recRedMinus">-1</button>' +
+                '<strong class="wtr-val">' + rVal + '초</strong>' +
+                '<button type="button" class="wtr-btn" id="recRedPlus">+1</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="wiz-tune-row green">' +
+              '<span class="wtr-label">초록불</span>' +
+              '<div class="wtr-ctrl">' +
+                '<button type="button" class="wtr-btn" id="recGreenMinus">-1</button>' +
+                '<strong class="wtr-val">' + gVal + '초</strong>' +
+                '<button type="button" class="wtr-btn" id="recGreenPlus">+1</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          (canSnap5
+            ? '<button type="button" class="wiz-snap5-btn" id="recSnap5Btn">5초 단위로 깔끔하게 맞추기 (' + snapR + '초 / ' + snapG + '초)</button>'
+            : '') +
+          '<button type="button" class="wiz-action-big green" id="recSaveBtn">이 시간으로 저장하고 공유하기</button>' +
+          '<button type="button" class="wiz-alt-link" id="recCancelBtn">다시 측정할래요</button>' +
         '</div>';
     }
 
@@ -440,7 +479,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
       clearInterval(recTicker);
       recTicker = setInterval(() => {
         const el = document.getElementById("recTimerVal");
-        if (!el || recState.step === 0) return;
+        if (!el || recState.step === 0 || recState.step >= 3) return;
         const baseT = recState.step === 1 ? recState.t1 : recState.t2;
         el.textContent = ((Date.now() - baseT) / 1000).toFixed(1) + "초";
       }, 100);
@@ -466,14 +505,48 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
         const d2 = Math.round((tNow - recState.t2) / 1000);
         const r = Math.max(10, Math.min(300, recState.firstPhase === "red" ? d1 : d2));
         const g = Math.max(5, Math.min(180, recState.firstPhase === "green" ? d1 : d2));
-        saveCfg(manualId, r, g, true);
-        saveAnchor(manualId, recState.firstPhase);
-        if (meta.isApiRegion) store.selected.manualOverride = true;
-        stopRecorder();
-        viewMode = "main";
-        showToast("고마워요! 모두가 이 신호등(" + r + "초/" + g + "초)을 볼 수 있어요");
-        render(Date.now(), true);
+        clearInterval(recTicker);
+        recTicker = null;
+        recState.t3 = tNow;
+        recState.red = r;
+        recState.green = g;
+        recState.step = 3;
+        render(tNow, true);
       }
+    });
+
+    bodyEl.querySelector("#recRedMinus")?.addEventListener("click", () => {
+      recState.red = Math.max(10, (recState.red || 90) - 1);
+      render(Date.now(), true);
+    });
+    bodyEl.querySelector("#recRedPlus")?.addEventListener("click", () => {
+      recState.red = Math.min(300, (recState.red || 90) + 1);
+      render(Date.now(), true);
+    });
+    bodyEl.querySelector("#recGreenMinus")?.addEventListener("click", () => {
+      recState.green = Math.max(5, (recState.green || 30) - 1);
+      render(Date.now(), true);
+    });
+    bodyEl.querySelector("#recGreenPlus")?.addEventListener("click", () => {
+      recState.green = Math.min(180, (recState.green || 30) + 1);
+      render(Date.now(), true);
+    });
+    bodyEl.querySelector("#recSnap5Btn")?.addEventListener("click", () => {
+      recState.red = Math.max(10, Math.min(300, Math.round((recState.red || 90) / 5) * 5));
+      recState.green = Math.max(5, Math.min(180, Math.round((recState.green || 30) / 5) * 5));
+      render(Date.now(), true);
+    });
+    bodyEl.querySelector("#recSaveBtn")?.addEventListener("click", () => {
+      const r = Math.max(10, Math.min(300, Number(recState.red) || 90));
+      const g = Math.max(5, Math.min(180, Number(recState.green) || 30));
+      const anchorTs = typeof recState.t3 === "number" ? recState.t3 : Date.now();
+      saveCfg(manualId, r, g, true);
+      saveAnchor(manualId, recState.firstPhase, anchorTs);
+      if (meta.isApiRegion) store.selected.manualOverride = true;
+      stopRecorder();
+      viewMode = "main";
+      showToast("고마워요! 모두가 이 신호등(" + r + "초/" + g + "초)을 볼 수 있어요");
+      render(Date.now(), true);
     });
 
     bodyEl.querySelector("#wizTogglePreset")?.addEventListener("click", () => {
@@ -627,16 +700,24 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
 
     bodyEl.querySelector("#fixSyncGreen")?.addEventListener("click", () => {
       disarmReset();
-      saveAnchor(manualId, "green");
-      showToast("지금 초록불로 맞췄어요! (모든 기기 공유)");
+      const cal = syncAndAutoCalibrateAnchor(manualId, "green");
+      showToast(
+        cal
+          ? "지금 초록불로 맞추고 주기를 " + (cal.deltaTotal > 0 ? "+" : "") + cal.deltaTotal + "초 자동 보정했어요 (총 " + (cal.red + cal.green) + "초)"
+          : "지금 초록불로 맞췄어요! (모든 기기 공유)"
+      );
       viewMode = "main";
       render(Date.now(), true);
     });
 
     bodyEl.querySelector("#fixSyncRed")?.addEventListener("click", () => {
       disarmReset();
-      saveAnchor(manualId, "red");
-      showToast("지금 빨강불로 맞췄어요! (모든 기기 공유)");
+      const cal = syncAndAutoCalibrateAnchor(manualId, "red");
+      showToast(
+        cal
+          ? "지금 빨강불로 맞추고 주기를 " + (cal.deltaTotal > 0 ? "+" : "") + cal.deltaTotal + "초 자동 보정했어요 (총 " + (cal.red + cal.green) + "초)"
+          : "지금 빨강불로 맞췄어요! (모든 기기 공유)"
+      );
       viewMode = "main";
       render(Date.now(), true);
     });
