@@ -1994,7 +1994,7 @@
     }
     function buildUlsanNode(ix) {
       const el = document.createElement("div");
-      el.style.cssText = "display:flex;align-items:center;gap:4px;padding:3px 7px;border-radius:999px;background:rgba(15,19,24,0.92);border:1.5px solid #475569;color:#f8fafc;font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,0.45);";
+      el.style.cssText = "display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:999px;background:rgba(15,19,24,0.92);border:1.5px solid #475569;color:#f8fafc;font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,0.45);transform:translate(-50%,-50%);";
       el.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#64748b;display:inline-block;"></span><span>·</span>';
       el.addEventListener("click", (e) => { e.stopPropagation(); openLiveSheet(ix.crsrdId); });
       return el;
@@ -2030,13 +2030,13 @@
           const el = buildUlsanNode(ix);
           const ov = new kakao.maps.CustomOverlay({
             position: new kakao.maps.LatLng(ix.lat, ix.lng),
-            content: el, yAnchor: 0.5, xAnchor: 0.5, zIndex: 18
+            content: el, yAnchor: 0, xAnchor: 0, zIndex: 18
           });
           ulsanOverlays[ix.crsrdId] = { ov, el, ix, stripes: {} };
         }
         const entry = ulsanOverlays[ix.crsrdId];
-        // When zoomed in (level <= 4), hide center pill in favor of directional badges!
-        entry.ov.setMap(level <= 4 ? null : map);
+        // When zoomed in (level <= 4) in ped mode, hide center pill in favor of crosswalk stripes!
+        entry.ov.setMap((level <= 4 && signalMode === "ped") ? null : map);
       }
       updateUlsanTicks();
     }
@@ -2078,10 +2078,36 @@
           continue;
         }
         // Reset dot styling back to normal badge when zoomed in
-        entry.el.style.padding = "2px 6px";
+        entry.el.style.padding = "3px 8px";
         entry.el.style.width = "";
-        entry.el.style.height = "";
+        entry.el.style.height = "22px";
+        entry.el.style.borderRadius = "999px";
         entry.el.style.background = "rgba(15,19,24,0.92)";
+        if (showStripes && signalMode !== "ped") {
+          // Vehicle mode: ONE clean centered pill per intersection (no scattered arm arrows!)
+          Object.values(entry.stripes || {}).forEach(s => { s.base.setMap(null); s.dash.setMap(null); s.lbl.setMap(null); s.barMounted = false; s.lblMounted = false; });
+          const DIR_ANGLES = { nt: 0, ne: 45, et: 90, se: 135, st: 180, sw: 225, wt: 270, nw: 315 };
+          const parts = [];
+          for (const sig of dirs) {
+            const deg = ((DIR_ANGLES[sig.d.k] || 0) + 180) % 360;
+            if (sig.st) {
+              const c = sig.st.isGreen ? "#2be36d" : "#ff5a52";
+              parts.push('<span style="display:inline-flex;align-items:center;gap:2px;color:' + c + ';">' + arrowSvg("straight", deg, c) + liveRemainingSec(sig.st.rawMs) + '</span>');
+            }
+            if (sig.lt) {
+              const c = sig.lt.isGreen ? "#2be36d" : "#ff5a52";
+              parts.push('<span style="display:inline-flex;align-items:center;gap:2px;color:' + c + ';">' + arrowSvg("left", deg, c) + liveRemainingSec(sig.lt.rawMs) + '</span>');
+            }
+          }
+          entry.el.style.border = "1.5px solid " + (parts.length ? "#38bdf8" : "#64748b");
+          entry.el.style.fontSize = "10.5px";
+          entry.el.style.justifyContent = "center";
+          entry.el.innerHTML = parts.length
+            ? parts.slice(0, 4).join('<span style="opacity:.4;margin:0 2px;">·</span>')
+            : '<span style="display:inline-flex;align-items:center;color:#94a3b8;">' + arrowSvg("straight", 0, "#94a3b8") + '</span>';
+          entry.ov.setMap(map);
+          continue;
+        }
         if (showStripes && dirs.length > 0) {
           entry.ov.setMap(null);
           const activeKeys = {};
@@ -2426,11 +2452,11 @@
         if (!seoulOverlays[ix.id]) {
           const el = document.createElement("button");
           el.type = "button";
-          el.style.cssText = "display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;background:rgba(15,19,24,0.92);border:1.5px solid #475569;color:#f8fafc;font-size:10.5px;font-weight:800;font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.45);";
+          el.style.cssText = "display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;background:rgba(15,19,24,0.92);border:1.5px solid #475569;color:#f8fafc;font-size:10.5px;font-weight:800;font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.45);transform:translate(-50%,-50%);";
           el.addEventListener("click", (e) => { e.stopPropagation(); openSeoulSheet(ix.id); });
           const ov = new kakao.maps.CustomOverlay({
             position: new kakao.maps.LatLng(ix.lat, ix.lng),
-            content: el, yAnchor: 0.5, xAnchor: 0.5, zIndex: 19
+            content: el, yAnchor: 0, xAnchor: 0, zIndex: 19
           });
           seoulOverlays[ix.id] = { ov, el, ix };
         }
@@ -2498,11 +2524,11 @@
           entry.el.innerHTML = hasLive ? secLabel : "";
           entry.el.title = ix.name || ix.id;
         } else {
-          // 울산 차량 UI 통일: 파란 테두리 사각 회전 화살표 배지
+          // 차량 UI 통일: 교차로 중심에 깔끔한 한 줄 알약 배지(↓ 18 · ↳ 97 · ↑ 18 · ↱ 12)
           entry.el.style.width = "auto";
           entry.el.style.height = "22px";
-          entry.el.style.padding = "0 6px";
-          entry.el.style.borderRadius = "6px";
+          entry.el.style.padding = "0 8px";
+          entry.el.style.borderRadius = "999px";
           entry.el.style.background = "rgba(15,19,24,0.92)";
           entry.el.style.border = "1.5px solid " + (carHtml ? "#38bdf8" : "#64748b");
           entry.el.style.color = "#e2e8f0";
@@ -2512,7 +2538,7 @@
           entry.el.title = ix.name || ix.id;
         }
         let drawnDirs = 0;
-        if (lv <= 4 && ix.dirs) {
+        if (lv <= 4 && isPedMode && ix.dirs) {
           const item = (live && live.item) ? live.item : null;
           if (!seoulDirOverlays[ix.id]) seoulDirOverlays[ix.id] = {};
           const dirStore = seoulDirOverlays[ix.id];
