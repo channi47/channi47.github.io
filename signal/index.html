@@ -2367,7 +2367,7 @@
     }
     async function loadSeoulMapOnce() {
       if (seoulMap.length) return seoulMap;
-      const r = await fetch("seoul_intersections.json?v=0e46e9f", { cache: "no-store" });
+      const r = await fetch("seoul_intersections.json?v=c421295", { cache: "no-store" });
       seoulMap = await r.json();
       return seoulMap;
     }
@@ -2379,9 +2379,21 @@
       const elapsed = Math.max(0, (Date.now() - fetchedAt) / 1000);
       return Math.max(0, Math.round(base - elapsed));
     }
+    let seoulDirOverlays = {}; // id -> { dirKey -> { base, dash, lbl } }
+    function clearSeoulDirEntry(id) {
+      const m = seoulDirOverlays[id];
+      if (!m) return;
+      Object.values(m).forEach(s => {
+        if (s.base) s.base.setMap(null);
+        if (s.dash) s.dash.setMap(null);
+        if (s.lbl) s.lbl.setMap(null);
+      });
+      delete seoulDirOverlays[id];
+    }
     function clearSeoulOverlays() {
       Object.values(seoulOverlays).forEach(o => o.ov.setMap(null));
       seoulOverlays = {};
+      Object.keys(seoulDirOverlays).forEach(clearSeoulDirEntry);
     }
     function renderSeoulOverlays() {
       if (!map || !seoulActive || !seoulMap.length) { clearSeoulOverlays(); return; }
@@ -2490,10 +2502,98 @@
           entry.el.innerHTML = carHtml || '<span style="display:inline-flex;align-items:center;gap:2px;color:#94a3b8;">' + arrowSvg("straight", 0, "#94a3b8") + '</span>';
           entry.el.title = ix.name || ix.id;
         }
-        if (!entry.ov.getMap()) entry.ov.setMap(map);
+        let drawnDirs = 0;
+        if (lv <= 4 && live && live.item && ix.dirs) {
+          const item = live.item;
+          if (!seoulDirOverlays[ix.id]) seoulDirOverlays[ix.id] = {};
+          const dirStore = seoulDirOverlays[ix.id];
+          const seenKeys = {};
+          for (const d of ULSAN_DIRS) {
+            const cwInfo = getDirCrosswalkInfo(ix, d.k);
+            if (!cwInfo) continue;
+            if (isPedMode) {
+              const st = item[d.k + "PdsgStatNm"], cs = item[d.k + "PdsgRmdrCs"];
+              if (!st) continue;
+              const isG = String(st).toLowerCase().includes("allowed");
+              const sec = seoulRemainingSec(cs, live.fetchedAt);
+              const color = isG ? "#16b857" : "#e03b31";
+              const dashCol = isG ? "#eafff1" : "#ffeceb";
+              const dk = d.k + "_p";
+              seenKeys[dk] = true;
+              drawnDirs++;
+              if (!dirStore[dk]) {
+                const base = new kakao.maps.Polyline({ path: cwInfo.path, strokeWeight: 8, strokeColor: color, strokeOpacity: 0.92, zIndex: 15 });
+                const dash = new kakao.maps.Polyline({ path: cwInfo.path, strokeWeight: 3, strokeColor: dashCol, strokeOpacity: 0.95, strokeStyle: "shortdash", zIndex: 16 });
+                const el = document.createElement("button");
+                el.type = "button";
+                el.style.cssText = "display:inline-flex;align-items:center;justify-content:center;height:20px;padding:0 6px;border-radius:999px;border:1.5px solid #fff;color:#fff;font-size:10.5px;font-weight:900;font-variant-numeric:tabular-nums;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.4);";
+                el.addEventListener("click", (e) => { e.stopPropagation(); openSeoulSheet(ix.id); });
+                const lbl = new kakao.maps.CustomOverlay({ position: cwInfo.mid, content: el, yAnchor: 0.5, xAnchor: 0.5, zIndex: 20 });
+                dirStore[dk] = { base, dash, lbl, el };
+              }
+              const s = dirStore[dk];
+              s.base.setOptions({ strokeColor: color });
+              s.dash.setOptions({ strokeColor: dashCol });
+              s.el.style.background = color;
+              s.el.textContent = sec !== null ? (sec + "s") : "●";
+              if (!s.base.getMap()) s.base.setMap(map);
+              if (!s.dash.getMap()) s.dash.setMap(map);
+              if (!s.lbl.getMap()) s.lbl.setMap(map);
+            } else {
+              const sSt = item[d.k + "StsgStatNm"], sCs = item[d.k + "StsgRmdrCs"];
+              const lSt = item[d.k + "LtsgStatNm"], lCs = item[d.k + "LtsgRmdrCs"];
+              if (!sSt && !lSt) continue;
+              const dk = d.k + "_c";
+              seenKeys[dk] = true;
+              drawnDirs++;
+              const parts = [];
+              if (sSt) {
+                const isG = String(sSt).toLowerCase().includes("allowed");
+                const sec = seoulRemainingSec(sCs, live.fetchedAt);
+                const c = isG ? "#2be36d" : "#ff5a52";
+                parts.push('<span style="display:inline-flex;align-items:center;gap:2px;color:' + c + ';">' + arrowSvg("straight", cwInfo.driveDeg, c) + (sec !== null ? sec : "") + '</span>');
+              }
+              if (lSt) {
+                const isG = String(lSt).toLowerCase().includes("allowed");
+                const sec = seoulRemainingSec(lCs, live.fetchedAt);
+                const c = isG ? "#2be36d" : "#ff5a52";
+                parts.push('<span style="display:inline-flex;align-items:center;gap:2px;color:' + c + ';">' + arrowSvg("left", cwInfo.driveDeg, c) + (sec !== null ? sec : "") + '</span>');
+              }
+              if (!dirStore[dk]) {
+                const el = document.createElement("button");
+                el.type = "button";
+                el.style.cssText = "display:inline-flex;align-items:center;gap:3px;height:22px;padding:0 6px;border-radius:6px;background:rgba(15,19,24,0.92);border:1.5px solid #38bdf8;font-size:10.5px;font-weight:800;font-variant-numeric:tabular-nums;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.45);";
+                el.addEventListener("click", (e) => { e.stopPropagation(); openSeoulSheet(ix.id); });
+                const lbl = new kakao.maps.CustomOverlay({ position: cwInfo.carMid, content: el, yAnchor: 0.5, xAnchor: 0.5, zIndex: 20 });
+                dirStore[dk] = { base: null, dash: null, lbl, el };
+              }
+              const s = dirStore[dk];
+              s.el.innerHTML = parts.join('<span style="opacity:.4;margin:0 1px;">·</span>');
+              if (!s.lbl.getMap()) s.lbl.setMap(map);
+            }
+          }
+          for (const dk of Object.keys(dirStore)) {
+            if (!seenKeys[dk]) {
+              const s = dirStore[dk];
+              if (s.base) s.base.setMap(null);
+              if (s.dash) s.dash.setMap(null);
+              if (s.lbl) s.lbl.setMap(null);
+            }
+          }
+        } else {
+          clearSeoulDirEntry(ix.id);
+        }
+        if (drawnDirs > 0) {
+          if (entry.ov.getMap()) entry.ov.setMap(null);
+        } else if (!entry.ov.getMap()) {
+          entry.ov.setMap(map);
+        }
       }
       for (const id of Object.keys(seoulOverlays)) {
-        if (!activeIds[id]) seoulOverlays[id].ov.setMap(null);
+        if (!activeIds[id]) {
+          seoulOverlays[id].ov.setMap(null);
+          clearSeoulDirEntry(id);
+        }
       }
     }
     const LEARNED_TTL_MS = 30 * 60 * 1000; // 30분 내 동일 시간대 학습본은 API 0회 재사용
