@@ -1,18 +1,18 @@
-import { LS_KEYS, REGIONS } from "./config.js";
+import { LS_KEYS, REGIONS } from "./config.js?v=20270101d";
 import {
   getManualStateForCw,
   loadHiddenSet,
   preloadAllLearnedSeoul,
   resetAllHidden,
   startFirebaseSync,
-} from "./api/firebase.js";
+} from "./api/firebase.js?v=20270101d";
 import {
   fetchSeoulLive,
   loadAnyangData,
   loadSeoulMapOnce,
   loadUlsanMapOnce,
   pollUlsanLive,
-} from "./api/relay.js";
+} from "./api/relay.js?v=20270101d";
 import {
   initKakaoMap,
   panToLocation,
@@ -20,20 +20,20 @@ import {
   toggleGps,
   zoomIn,
   zoomOut,
-} from "./map/kakao-map.js";
+} from "./map/kakao-map.js?v=20270101d";
 import {
   setRendererCallbacks,
   startTickLoop,
   syncViewport,
-} from "./map/renderer.js";
-import { buildSearchIndex } from "./search-index.js";
-import { extractSeoulSignals, extractUlsanSignals } from "./signal-engine.js";
-import { store } from "./state.js";
-import { clearSignalAlert, evaluateSignalAlert } from "./ui/alerts.js";
-import { initDrawUI } from "./ui/draw.js";
-import { initFavoritesUI } from "./ui/favorites.js";
-import { initSearchUI } from "./ui/search.js";
-import { initSheetUI } from "./ui/sheet.js";
+} from "./map/renderer.js?v=20270101d";
+import { buildSearchIndex } from "./search-index.js?v=20270101d";
+import { extractSeoulSignals, extractUlsanSignals } from "./signal-engine.js?v=20270101d";
+import { store } from "./state.js?v=20270101d";
+import { clearSignalAlert, evaluateSignalAlert } from "./ui/alerts.js?v=20270101d";
+import { initDrawUI } from "./ui/draw.js?v=20270101d";
+import { initFavoritesUI } from "./ui/favorites.js?v=20270101d";
+import { initSearchUI } from "./ui/search.js?v=20270101d";
+import { initSheetUI } from "./ui/sheet.js?v=20270101d";
 
 let toastTimer = null;
 function showToast(msg) {
@@ -84,7 +84,7 @@ function updateAlertBanner() {
     banner.classList.remove("show");
     return;
   }
-  textEl.textContent = "🔔 초록불 대기 중 · " + store.alertTarget.name;
+  textEl.textContent = "초록불 대기 중 · " + store.alertTarget.name;
   banner.classList.add("show");
 }
 

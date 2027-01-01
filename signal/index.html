@@ -11,8 +11,8 @@
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="css/tokens.css?v=20270101c">
-  <link rel="stylesheet" href="css/app.css?v=20270101c">
+  <link rel="stylesheet" href="css/tokens.css?v=20270101d">
+  <link rel="stylesheet" href="css/app.css?v=20270101d">
   <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=deb8841ffde644356d5eec94764ab0ea&autoload=false"></script>
 </head>
 <body>
@@ -79,15 +79,15 @@
     <section id="pickerCard" class="picker-card" role="dialog" aria-label="신호등 위치 맞추기">
       <div class="pk-top">
         <div class="pk-step-badge" id="pkStepBadge">1단계</div>
-        <button id="pkSkyBtn" class="pk-mini-btn" type="button">🛰 위성으로 보기</button>
+        <button id="pkSkyBtn" class="pk-mini-btn" type="button">위성으로 보기</button>
         <button id="drawCancel" class="pk-mini-btn cancel" type="button">취소</button>
       </div>
       <div id="drawMsg" class="pk-title">지도를 움직여서 신호등 위치에 맞춰 주세요</div>
       <div id="pkSub" class="pk-sub">가운데 노란 동그라미가 신호등 자리예요</div>
 
       <div id="pkTypeRow" class="pk-type-row">
-        <button type="button" class="pk-type-btn active" data-pk-type="ped">🚶 횡단보도 (보행)</button>
-        <button type="button" class="pk-type-btn" data-pk-type="car">🚗 자동차 신호</button>
+        <button type="button" class="pk-type-btn active" data-pk-type="ped">횡단보도 (보행)</button>
+        <button type="button" class="pk-type-btn" data-pk-type="car">자동차 신호</button>
       </div>
 
       <div class="pk-actions">
@@ -99,8 +99,7 @@
     <!-- Right Map Controls -->
     <aside class="map-controls" aria-label="지도 조작">
       <button id="btnMapLayer" class="fab map-layer" type="button" title="일반지도 / 위성사진 전환" aria-label="지도 종류 전환">
-        <span aria-hidden="true">🗺</span>
-        <span id="mapLayerLabel" class="fab-mini-label">위성</span>
+        <span id="mapLayerLabel" class="fab-mini-label" style="margin-top:0;font-size:11px;">위성</span>
       </button>
       <div class="fab-group">
         <button id="btnZoomIn" class="fab" type="button" title="크게 보기" aria-label="지도 확대">+</button>
@@ -156,7 +155,7 @@
     <!-- Super-Simple New Signal Save Modal -->
     <div id="addModal" class="modal-bg center" role="dialog" aria-label="새 신호등 이름 짓기">
       <div class="modal-card">
-        <div class="modal-head"><h3>🚦 새 신호등 이름만 적으면 끝!</h3></div>
+        <div class="modal-head"><h3>새 신호등 이름만 적으면 끝</h3></div>
         <div id="drawnSummary" style="font-size:12.5px;color:var(--green);font-weight:700;"></div>
         <input id="newName" type="text" placeholder="예: 우리 학교 앞, 평촌역 2번 출구">
         <div class="quick-name-chips" id="quickNameChips">
@@ -176,7 +175,7 @@
     <!-- Sync Group Modal -->
     <div id="groupModal" class="modal-bg" role="dialog" aria-label="같이 바뀌는 신호등 묶기">
       <div class="modal-card">
-        <div class="modal-head"><h3>🔗 같이 바뀌는 신호등 묶기</h3></div>
+        <div class="modal-head"><h3>같이 바뀌는 신호등 묶기</h3></div>
         <div style="font-size:12.5px;color:var(--text-dim);line-height:1.5;">
           초록불이 동시에 켜지는 옆 횡단보도를 골라 주세요.<br>하나만 재면 묶인 곳도 자동으로 같이 맞춰져요!
         </div>
@@ -199,9 +198,9 @@
           </div>
         </div>
         <div class="intro-features">
-          <div><strong>1️⃣ 눌러서 바로 보기</strong> — 지도에서 신호등을 누르면 남은 시간과 알림 버튼이 나와요.</div>
-          <div><strong>2️⃣ 버튼 2번으로 시간 재기</strong> — 시간이 없는 곳은 불 색이 바뀔 때 2번만 누르면 모두가 볼 수 있어요.</div>
-          <div><strong>3️⃣ 없는 신호등 등록</strong> — 지도를 확대해 <b>+ 신호등 등록</b>으로 우리 동네 신호등도 추가해요.</div>
+          <div><strong>1. 눌러서 바로 보기</strong> — 지도에서 신호등을 누르면 남은 시간과 알림 버튼이 나와요.</div>
+          <div><strong>2. 버튼 2번으로 시간 재기</strong> — 시간이 없는 곳은 불 색이 바뀔 때 2번만 누르면 모두가 볼 수 있어요.</div>
+          <div><strong>3. 없는 신호등 등록</strong> — 지도를 확대해 <b>+ 신호등 등록</b>으로 우리 동네 신호등도 추가해요.</div>
         </div>
         <div class="intro-legend">
           <span class="il-item"><i class="il-dot" style="background:var(--green);"></i>초록</span>
@@ -230,6 +229,6 @@
     <div id="mapToast" class="toast" role="status" aria-live="polite"></div>
   </main>
 
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/main.js?v=20270101d"></script>
 </body>
 </html>

@@ -278,7 +278,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
     if (existingCfg.red >= 10) presetRed = existingCfg.red;
     if (existingCfg.green >= 5) presetGreen = existingCfg.green;
 
-    const badges = '<span class="sh-badge live">⏱ 쉬운 시간 재기</span>';
+    const badges = '<span class="sh-badge live">쉬운 시간 재기</span>';
     updateHeader(meta, badges, "딱 2번만 누르면 모두가 이 신호등을 볼 수 있어요");
 
     const recTimeStr =
@@ -319,14 +319,14 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
           (presetOpen
             ? '<div class="wiz-preset-box">' +
                 '<div class="wp-group">' +
-                  '<div class="wp-label">🔴 빨강불 길이 (보통 80~120초)</div>' +
+                  '<div class="wp-label">빨강불 길이 (보통 80~120초)</div>' +
                   '<div class="wp-chips">' +
                     redPresets.map(v => '<button type="button" class="wp-chip' + (presetRed === v ? ' active' : '') + '" data-pred="' + v + '">' + v + '초</button>').join("") +
                     '<input id="wizRedInput" class="wp-num" type="number" min="10" max="300" value="' + presetRed + '">' +
                   '</div>' +
                 '</div>' +
                 '<div class="wp-group">' +
-                  '<div class="wp-label">🟢 초록불 길이 (보통 20~35초)</div>' +
+                  '<div class="wp-label">초록불 길이 (보통 20~35초)</div>' +
                   '<div class="wp-chips">' +
                     greenPresets.map(v => '<button type="button" class="wp-chip' + (presetGreen === v ? ' active' : '') + '" data-pgreen="' + v + '">' + v + '초</button>').join("") +
                     '<input id="wizGreenInput" class="wp-num" type="number" min="5" max="180" value="' + presetGreen + '">' +
@@ -352,7 +352,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
           '<div class="wiz-question">' + (nextIsGreen ? '초록불로 바뀌는 순간<br>아래 버튼을 눌러 주세요!' : '빨강불로 바뀌는 순간<br>아래 버튼을 눌러 주세요!') + '</div>' +
           '<div class="wiz-stopwatch" id="recTimerVal">' + recTimeStr + '</div>' +
           '<button type="button" class="wiz-action-big ' + (nextIsGreen ? 'green' : 'red') + '" id="recNextBtn">' +
-            (nextIsGreen ? '🟢 방금 초록불로 바뀌었어요!' : '🔴 방금 빨강불로 바뀌었어요!') +
+            (nextIsGreen ? '방금 초록불로 바뀌었어요!' : '방금 빨강불로 바뀌었어요!') +
           '</button>' +
           '<button type="button" class="wiz-alt-link" id="recCancelBtn">다시 처음부터 할래요</button>' +
         '</div>';
@@ -368,7 +368,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
           '<div class="wiz-question">거의 다 됐어요!<br>다시 ' + (finalIsRed ? '빨강불' : '초록불') + '이 되면 눌러 주세요</div>' +
           '<div class="wiz-stopwatch" id="recTimerVal">' + recTimeStr + '</div>' +
           '<button type="button" class="wiz-action-big ' + (finalIsRed ? 'red' : 'green') + '" id="recNextBtn">' +
-            (finalIsRed ? '🎉 다시 빨강불! 저장하고 공유하기' : '🎉 다시 초록불! 저장하고 공유하기') +
+            (finalIsRed ? '다시 빨강불! 저장하고 공유하기' : '다시 초록불! 저장하고 공유하기') +
           '</button>' +
           '<button type="button" class="wiz-alt-link" id="recCancelBtn">취소하기</button>' +
         '</div>';
@@ -419,7 +419,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
         if (meta.isApiRegion) store.selected.manualOverride = true;
         stopRecorder();
         viewMode = "main";
-        showToast("🎉 고마워요! 모두가 이 신호등(" + r + "초/" + g + "초)을 볼 수 있어요");
+        showToast("고마워요! 모두가 이 신호등(" + r + "초/" + g + "초)을 볼 수 있어요");
         render(Date.now(), true);
       }
     });
@@ -455,7 +455,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
       if (meta.isApiRegion) store.selected.manualOverride = true;
       presetOpen = false;
       viewMode = "main";
-      showToast("🎉 저장 완료! 모두가 이 신호등을 바로 볼 수 있어요");
+      showToast("저장 완료! 모두가 이 신호등을 바로 볼 수 있어요");
       render(Date.now(), true);
     };
 
@@ -472,7 +472,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
     const todRecs = loadTodForId(manualId);
     const curSlot = getTodSlot(now);
 
-    updateHeader(meta, '<span class="sh-badge warn">🛠 오류 · 수정</span>', "어떤 부분을 고칠까요?");
+    updateHeader(meta, '<span class="sh-badge warn">오류 · 수정</span>', "어떤 부분을 고칠까요?");
 
     const todHtml = ["morning", "day", "evening", "night"].map(slot => {
       const rec = todRecs[slot];
@@ -493,7 +493,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
         '</div>' +
 
         '<button type="button" class="fix-card-btn primary" id="fixMeasureBtn">' +
-          '<span class="fc-icon">⏱</span>' +
+          '<span class="fc-icon">1</span>' +
           '<span class="fc-copy">' +
             '<span class="fc-title">신호 시간 직접 재서 고치기</span>' +
             '<span class="fc-desc">버튼 2번만 누르면 정확한 시간으로 바로 바뀌어요</span>' +
@@ -503,7 +503,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
 
         (meta.isApiRegion
           ? '<button type="button" class="fix-card-btn" id="fixRefreshApiBtn">' +
-              '<span class="fc-icon">🔄</span>' +
+              '<span class="fc-icon">↻</span>' +
               '<span class="fc-copy">' +
                 '<span class="fc-title">' + (store.selected.manualOverride ? '공공 실시간 신호로 되돌리기' : '실시간 정보 다시 받아오기') + '</span>' +
                 '<span class="fc-desc">서버에서 최신 신호등 정보를 새로 불러와요</span>' +
@@ -514,7 +514,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
 
         (!meta.isApiRegion
           ? '<button type="button" class="fix-card-btn" id="fixMoveBtn">' +
-              '<span class="fc-icon">📍</span>' +
+              '<span class="fc-icon">◎</span>' +
               '<span class="fc-copy">' +
                 '<span class="fc-title">신호등 위치 옮기기</span>' +
                 '<span class="fc-desc">위치가 어긋났다면 가운데 조준선으로 쉽게 옮겨요</span>' +
@@ -522,7 +522,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
               '<span class="fc-arrow">›</span>' +
             '</button>' +
             '<button type="button" class="fix-card-btn" id="fixGroupBtn">' +
-              '<span class="fc-icon">🔗</span>' +
+              '<span class="fc-icon">+</span>' +
               '<span class="fc-copy">' +
                 '<span class="fc-title">같이 바뀌는 신호등 묶기' + (members.length > 1 ? ' (' + members.length + '곳 연결됨)' : '') + '</span>' +
                 '<span class="fc-desc">옆 횡단보도와 동시에 초록불이 켜지면 하나로 묶어요</span>' +
@@ -540,10 +540,10 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
 
         '<div class="mp-row" style="margin-top:2px;">' +
           '<button type="button" class="mp-action-btn' + (resetArmed ? " armed" : "") + '" id="fixResetBtn"' + (!hasManual ? ' disabled' : '') + '>' +
-            (resetArmed ? '한 번 더 누르면 초기화!' : '🗑 측정 시간 지우기') +
+            (resetArmed ? '한 번 더 누르면 초기화!' : '측정 시간 지우기') +
           '</button>' +
           (!meta.isApiRegion
-            ? '<button type="button" class="mp-action-btn danger" id="fixHideBtn">🙈 없는 신호등 숨기기</button>'
+            ? '<button type="button" class="mp-action-btn danger" id="fixHideBtn">없는 신호등 숨기기</button>'
             : '') +
         '</div>' +
       '</div>';
@@ -711,10 +711,10 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
       const fetchDone = isSeoul ? store.seoulLive[meta.id] !== undefined : store.ulsanFetchedAt > 0;
       bodyEl.innerHTML = fetchDone
         ? '<div class="empty-cta-card">' +
-            '<div class="ecc-emoji">🚦</div>' +
+            '' +
             '<div class="ecc-title">아직 실시간 정보가 없는 신호등이에요</div>' +
             '<div class="ecc-desc">신호 색이 바뀔 때 버튼 2번만 누르면<br>지금부터 모두가 남은 시간을 볼 수 있어요!</div>' +
-            '<button type="button" class="btn primary ecc-btn" id="shStartMeasureBtn">⏱ 10초 만에 직접 재서 공유하기</button>' +
+            '<button type="button" class="btn primary ecc-btn" id="shStartMeasureBtn">10초 만에 직접 재서 공유하기</button>' +
           '</div>'
         : '<div class="sh-empty"><div class="sh-spinner"></div><div>신호등 시간을 불러오고 있어요…</div></div>';
 
@@ -768,7 +768,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
           '<div class="led-hero-top">' +
             '<span class="led-dir-chip">' + escapeHtml(focused.dir.label + "쪽 · " + focused.label) + '</span>' +
             '<button type="button" class="alert-toggle-btn' + (alertOn ? " active" : "") + '" id="shAlertBtn">' +
-              (alertOn ? "🔔 알림 켜짐" : "🔔 초록불 알림") +
+              (alertOn ? "알림 켜짐" : "초록불 알림") +
             '</button>' +
           '</div>' +
           '<div class="led-main-row">' +
@@ -836,10 +836,10 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
         '</div>' +
       '</div>';
 
-    const fixRowHtml =
-      '<button type="button" class="fix-entry-btn" id="shOpenFixBtn">🛠 신호가 실제와 달라요 · 직접 수정하기</button>';
+    const footerInfoHtml =
+      '<div class="sh-footer-note">공공 실시간 신호가 자동 연결된 곳이에요</div>';
 
-    bodyEl.innerHTML = heroHtml + gridHtml + fixRowHtml;
+    bodyEl.innerHTML = heroHtml + gridHtml + footerInfoHtml;
 
     bodyEl.querySelector("#shAlertBtn")?.addEventListener("click", () => {
       if (!focused) return;
@@ -864,11 +864,6 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
         store.selected.focusDirKey = sig.dirKey;
         render(Date.now(), true);
       });
-    });
-
-    bodyEl.querySelector("#shOpenFixBtn")?.addEventListener("click", () => {
-      viewMode = "fix";
-      render(Date.now(), true);
     });
   }
 
@@ -958,7 +953,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
           '<span class="led-dir-chip">' + (isPed ? "보행자 횡단보도" : "자동차 신호등") + '</span>' +
           (hasTimer
             ? '<button type="button" class="alert-toggle-btn' + (alertOn ? " active" : "") + '" id="shAlertBtn">' +
-                (alertOn ? "🔔 알림 켜짐" : "🔔 초록불 알림") +
+                (alertOn ? "알림 켜짐" : "초록불 알림") +
               '</button>'
             : '') +
         '</div>' +
@@ -977,8 +972,8 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
     // When unmeasured (no cycle yet): show ONE clear giant CTA to launch the kid-friendly wizard!
     // When measured: show quick color-sync buttons + easy Fix/Error button!
     const actionsHtml = !hasTimer
-      ? '<button type="button" class="btn primary ecc-btn" id="shStartMeasureBtn">⏱ 버튼 2번으로 시간 재서 공유하기</button>' +
-        '<button type="button" class="fix-entry-btn" id="shOpenFixBtn">🛠 위치 옮기기 · 묶기 · 숨기기</button>'
+      ? '<button type="button" class="btn primary ecc-btn" id="shStartMeasureBtn">버튼 2번으로 시간 재서 공유하기</button>' +
+        '<button type="button" class="fix-entry-btn" id="shOpenFixBtn">위치 옮기기 · 묶기 · 숨기기</button>'
       : '<div class="quick-sync-box">' +
           '<div class="qsb-label">실제 신호등과 색이 다르면 한 번 눌러 맞춰 주세요</div>' +
           '<div class="quick-sync-row">' +
@@ -986,7 +981,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
             '<button type="button" class="qsync-btn red" id="shSyncRed"><span class="qdot r"></span>지금 빨강불!</button>' +
           '</div>' +
         '</div>' +
-        '<button type="button" class="fix-entry-btn" id="shOpenFixBtn">🛠 시간 다시 재기 · 오류 수정</button>';
+        '<button type="button" class="fix-entry-btn" id="shOpenFixBtn">시간 다시 재기 · 오류 수정</button>';
 
     bodyEl.innerHTML = heroHtml + actionsHtml;
 
@@ -1007,13 +1002,13 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
 
     bodyEl.querySelector("#shSyncGreen")?.addEventListener("click", () => {
       saveAnchor(manualId, "green");
-      showToast("🟢 지금 초록불로 맞췄어요! (모든 기기 공유)");
+      showToast("지금 초록불로 맞췄어요! (모든 기기 공유)");
       render(Date.now(), true);
     });
 
     bodyEl.querySelector("#shSyncRed")?.addEventListener("click", () => {
       saveAnchor(manualId, "red");
-      showToast("🔴 지금 빨강불로 맞췄어요! (모든 기기 공유)");
+      showToast("지금 빨강불로 맞췄어요! (모든 기기 공유)");
       render(Date.now(), true);
     });
   }
@@ -1068,7 +1063,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
       saveGroupsMap(gmap);
       if (curCfg && curCfg.red >= 10 && curCfg.green >= 5) saveCfg(selId, curCfg.red, curCfg.green, curCfg.measured);
       if (curAnchor) copyAnchorToMembers(curAnchor, members);
-      showToast("🔗 " + members.length + "곳을 하나로 묶었어요!");
+      showToast("" + members.length + "곳을 하나로 묶었어요!");
     } else {
       saveGroupsMap(gmap);
       showToast("신호등 묶기를 해제했어요");
@@ -1097,7 +1092,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
     }
     try {
       await navigator.clipboard.writeText(url);
-      showToast("🔗 친구에게 보낼 링크를 복사했어요!");
+      showToast("친구에게 보낼 링크를 복사했어요!");
     } catch {
       showToast("링크: " + url);
     }

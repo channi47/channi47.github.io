@@ -39,7 +39,7 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
   function syncSkyBtn() {
     if (!skyBtn) return;
     const isHybrid = store.mapType === "HYBRID";
-    skyBtn.textContent = isHybrid ? "🗺 일반지도로 보기" : "🛰 위성으로 보기";
+    skyBtn.textContent = isHybrid ? "일반지도로 보기" : "위성으로 보기";
     skyBtn.classList.toggle("active", isHybrid);
   }
 
@@ -142,10 +142,10 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
     pendingDrawn = drawn;
     const isCar = drawn.signalType === "car";
     summaryEl.textContent = isCar
-      ? "🚗 자동차 신호 위치 선택 완료!"
+      ? "자동차 신호 위치 선택 완료!"
       : drawn.lengthNum
-        ? "🚶 횡단보도 선택 완료! (길이 약 " + drawn.lengthNum + "m)"
-        : "🚶 횡단보도 위치 선택 완료!";
+        ? "횡단보도 선택 완료! (길이 약 " + drawn.lengthNum + "m)"
+        : "횡단보도 위치 선택 완료!";
     nameInput.value = "";
     nameInput.placeholder = isCar ? "예: 문래동사거리 직진" : "예: 우리 학교 앞, 평촌역 2번 출구";
     addModal.classList.add("open");
@@ -220,7 +220,7 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
       const movedId = store.moveTargetId;
       setCwGeometry(movedId, p1, p2);
       stopDrawMode();
-      showToast("📍 신호등 위치를 옮겼어요!");
+      showToast("신호등 위치를 옮겼어요!");
       if (onFinished) onFinished(movedId, { openMeasure: false });
       return;
     }
@@ -272,7 +272,7 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
     nameInput.value = "";
     addModal.classList.remove("open");
     stopDrawMode();
-    showToast(openMeasureAfter ? "등록 완료! 이제 신호 시간을 재 볼까요?" : "🎉 새 신호등을 등록했어요!");
+    showToast(openMeasureAfter ? "등록 완료! 이제 신호 시간을 재 볼까요?" : "새 신호등을 등록했어요!");
     if (onFinished) onFinished(cw.id, { openMeasure: openMeasureAfter, signalType: cw.signalType });
   }
 

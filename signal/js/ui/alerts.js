@@ -99,14 +99,14 @@ export function evaluateSignalAlert(currentPhase, remainingSec, showToast) {
     a.firedPre = true;
     if (navigator.vibrate) try { navigator.vibrate([60, 50, 60]); } catch {}
     playTone([587.33], 0.12);
-    showToast("🔔 " + a.name + " · 곧 초록불! (" + Math.ceil(remainingSec) + "초 전)");
+    showToast(a.name + " · 곧 초록불! (" + Math.ceil(remainingSec) + "초 전)");
   }
 
   // Green light transition!
   if (a.lastPhase !== "green" && currentPhase === "green") {
     if (navigator.vibrate) try { navigator.vibrate([120, 70, 180]); } catch {}
     playTone([659.25, 880.0], 0.16);
-    showToast("🟢 " + a.name + " · 지금 초록불이에요!");
+    showToast(a.name + " · 지금 초록불이에요!");
     clearSignalAlert();
     return;
   }
