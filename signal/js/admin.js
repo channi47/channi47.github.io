@@ -461,6 +461,9 @@ function renderReportsTab() {
   tabContent.innerHTML = rows.map(r => {
     const clearKey = "clear:" + r.id;
     const isArmed = armedActionKey === clearKey;
+    const isCustom = !!fbState.custom?.[r.id];
+    const delKey = "del:" + r.id;
+    const isDelArmed = armedActionKey === delKey;
     return (
       '<div class="adm-item' + (r.urgent ? " urgent" : "") + '">' +
         '<div class="adm-item-main">' +
@@ -479,6 +482,11 @@ function renderReportsTab() {
           (!r.isHidden
             ? '<button type="button" class="adm-btn warn" data-act="hide" data-id="' + escapeHtml(r.id) + '">전역 숨김</button>'
             : '<button type="button" class="adm-btn" data-act="unhide" data-id="' + escapeHtml(r.id) + '">숨김 해제</button>') +
+          (isCustom
+            ? '<button type="button" class="adm-btn ' + (isDelArmed ? "armed" : "danger") + '" data-act="del-custom" data-id="' + escapeHtml(r.id) + '">' +
+                (isDelArmed ? "확인: 영구 삭제" : "영구 삭제") +
+              '</button>'
+            : '') +
           '<button type="button" class="adm-btn ' + (isArmed ? "armed" : "danger") + '" data-act="clear-report" data-id="' + escapeHtml(r.id) + '">' +
             (isArmed ? "확인: 초기화" : "신고 초기화") +
           '</button>' +
@@ -515,6 +523,7 @@ function renderMapSelectedCard() {
       '<div class="adm-item-actions">' +
         mapLinkHtml(p.meta) +
         (fbState.custom?.[p.id] ? '<button type="button" class="adm-btn" id="mapEditCustomBtn">수정</button>' : '') +
+        (fbState.custom?.[p.id] ? '<button type="button" class="adm-btn danger" id="mapDelCustomBtn">영구 삭제</button>' : '') +
         (!isHidden
           ? '<button type="button" class="adm-btn warn" id="mapHideBtn">전역 숨김</button>'
           : '<button type="button" class="adm-btn primary" id="mapUnhideBtn">숨김 해제</button>') +
@@ -525,6 +534,20 @@ function renderMapSelectedCard() {
     '</div>';
 
   opsMapSelected.querySelector("#mapEditCustomBtn")?.addEventListener("click", () => openEditModal(p.id));
+  opsMapSelected.querySelector("#mapDelCustomBtn")?.addEventListener("click", async () => {
+    await Promise.all([
+      adminWrite("custom/" + encodeURIComponent(p.id), "DELETE"),
+      adminWrite("anchors/" + encodeURIComponent(p.id), "DELETE"),
+      adminWrite("cfgs/" + encodeURIComponent(p.id), "DELETE"),
+      adminWrite("positions/" + encodeURIComponent(p.id), "DELETE"),
+    ]);
+    if (fbState.custom) delete fbState.custom[p.id];
+    if (fbState.anchors) delete fbState.anchors[p.id];
+    if (fbState.cfgs) delete fbState.cfgs[p.id];
+    selectedMapPin = null;
+    showToast("직접 등록 신호등을 영구 삭제했습니다");
+    renderDashboard();
+  });
   opsMapSelected.querySelector("#mapHideBtn")?.addEventListener("click", async () => {
     await adminWrite("admin_hidden/" + encodeURIComponent(p.id), "PUT", true);
     if (!fbState.admin_hidden) fbState.admin_hidden = {};
