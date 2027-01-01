@@ -2001,7 +2001,7 @@
       }
     }
     function renderUlsanOverlays() {
-      if (!ulsanMap || !ulsanActive) {
+      if (!ulsanMap || !ulsanActive || (map && map.getLevel() >= 6)) {
         Object.values(ulsanOverlays).forEach(clearUlsanEntry);
         return;
       }
@@ -2032,10 +2032,10 @@
       updateUlsanTicks();
     }
     function updateUlsanTicks() {
-      if (!ulsanActive) return;
+      if (!ulsanActive || !map || map.getLevel() >= 6) return;
       const level = map.getLevel();
       const showStripes = level <= 4;
-      const isCluster = level >= 6;
+      const isCluster = false;
       const isDot = level === 5;
       const b = map.getBounds();
       const sw = b.getSouthWest(), ne = b.getNorthEast();
@@ -2321,8 +2321,11 @@
       if (on === ulsanActive) return;
       ulsanActive = on;
       if (on) {
-        setSignalMode("car", true);
-        loadUlsanMapOnce().then(() => { renderUlsanOverlays(); pollUlsanLive(); });
+        loadUlsanMapOnce().then(() => {
+          if (map && map.getLevel() < 6) renderUlsanOverlays();
+          else syncViewportRegions();
+          pollUlsanLive();
+        });
         clearInterval(ulsanPollTimer);
         ulsanPollTimer = setInterval(pollUlsanLive, 20000);
       } else {
@@ -2556,7 +2559,10 @@
       if (on === seoulActive) return;
       seoulActive = on;
       if (on) {
-        loadSeoulMapOnce().then(() => { renderSeoulOverlays(); });
+        loadSeoulMapOnce().then(() => {
+          if (map && map.getLevel() < 6) renderSeoulOverlays();
+          else syncViewportRegions();
+        });
       } else {
         clearInterval(seoulPollTimer); seoulPollTimer = null;
         selectedSeoulId = null;
@@ -2582,17 +2588,17 @@
       setUlsanMode(inU);
       setSeoulMode(inS);
       if (lv >= 9) {
-        // 크게 축소: 지역별 단일 원형 클러스터 (서울 · 안양/평촌 · 울산)
+        // 크게 축소: 지역별 단일 원형 클러스터 (서울 · 안양 · 울산)
         clearOverlays();
         clearSeoulOverlays();
-        if (typeof ulsanOverlays !== "undefined") { Object.values(ulsanOverlays).forEach(clearUlsanEntry); }
+        Object.values(ulsanOverlays).forEach(clearUlsanEntry);
         clearClusterOverlays();
         const hiddenSet = loadHidden();
         const pcCount = (typeof allCrosswalks !== "undefined" ? allCrosswalks : []).filter(cw => cw.lat && cw.lon && !hiddenSet.has(cw.id) && (cw.hasSignal !== false || cw.custom)).length;
         const regions = [
           { name: "서울", count: seoulMap.length || 2758, lat: 37.556879, lng: 126.909397, color: "#16b857" },
           { name: "안양", count: pcCount, lat: 37.3943, lng: 126.9568, color: "#2be36d" },
-          { name: "울산", count: ulsanMap.length || 402, lat: 35.5384, lng: 129.3114, color: "#38bdf8" }
+          { name: "울산", count: (ulsanMap && ulsanMap.length) ? ulsanMap.length : 402, lat: 35.5384, lng: 129.3114, color: "#38bdf8" }
         ];
         for (const rg of regions) {
           if (!rg.count) continue;
@@ -2634,7 +2640,7 @@
             }
           }
         }
-        if (inU && ulsanMap.length) {
+        if (inU && ulsanMap && ulsanMap.length) {
           for (const ix of ulsanMap) {
             if (ix.lat >= sw.getLat() && ix.lat <= ne.getLat() && ix.lng >= sw.getLng() && ix.lng <= ne.getLng()) {
               allPts.push({ lat: ix.lat, lng: ix.lng });
