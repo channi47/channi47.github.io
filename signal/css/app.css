@@ -726,6 +726,19 @@ body.draw-open .map-bottom {
 .cw-hit.selected .cw-pill {
   box-shadow: 0 0 0 3px var(--highlight), 0 6px 16px rgba(0,0,0,0.65);
 }
+.cw-hit.grouped .cw-pill,
+.cw-hit.grouped .car-pill {
+  box-shadow: 0 0 0 2.5px var(--grp-col, var(--sky)), 0 4px 12px rgba(0,0,0,0.55);
+}
+.cw-hit.grouped .cw-dot,
+.cw-hit.grouped .map-dot {
+  border-color: var(--grp-col, var(--sky));
+  box-shadow: 0 0 0 2px var(--grp-col, var(--sky)), 0 2px 6px rgba(0,0,0,0.5);
+}
+.cw-hit.grouped.selected .cw-pill,
+.cw-hit.grouped.selected .car-pill {
+  box-shadow: 0 0 0 2px var(--grp-col, var(--sky)), 0 0 0 4.5px var(--highlight), 0 6px 16px rgba(0,0,0,0.65);
+}
 
 .map-dot {
   width: 11px;

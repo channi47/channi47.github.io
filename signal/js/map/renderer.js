@@ -4,6 +4,7 @@ import {
   getManualStateForCw,
   isAdminHidden,
   isSeoulLearnedPreloaded,
+  loadGroups,
   loadHiddenSet,
 } from "../api/firebase.js";
 import {
@@ -292,6 +293,15 @@ function renderAnyangViewport(map, sw, ne, lv, now) {
   }
   const hidden = loadHiddenSet();
   const activeIds = new Set();
+  const GROUP_COLORS = ["#38bdf8", "#a78bfa", "#f472b6", "#2dd4bf", "#fb923c", "#818cf8", "#e879f9", "#60a5fa"];
+  const groupColorById = new Map();
+  const gmap = loadGroups();
+  Object.keys(gmap).sort().forEach((gk, gIdx) => {
+    const members = Array.isArray(gmap[gk]) ? gmap[gk] : [];
+    if (members.length < 2) return;
+    const col = GROUP_COLORS[gIdx % GROUP_COLORS.length];
+    members.forEach(mid => groupColorById.set(String(mid), col));
+  });
 
   for (const cw of store.allCrosswalks) {
     if (!cw.lat || !cw.lon || hidden.has(cw.id) || isAdminHidden(cw.id)) continue;
@@ -312,8 +322,9 @@ function renderAnyangViewport(map, sw, ne, lv, now) {
     const soon = hasTimer && st.remaining <= 5;
     const isDot = lv === 5 && !hasTimer;
     const isCarCustom = cwMode === "car";
+    const grpCol = groupColorById.get(String(cw.id)) || "";
     const posKey = p.lat.toFixed(6) + "," + p.lng.toFixed(6) + "," + (p.p1 ? p.p1.lat.toFixed(6) + "," + p.p1.lng.toFixed(6) : "");
-    const stateKey = [lv, cwMode, phase, hasTimer ? fmtMMSS(st.remaining) : "", isSel ? 1 : 0, soon ? 1 : 0, posKey].join("|");
+    const stateKey = [lv, cwMode, phase, hasTimer ? fmtMMSS(st.remaining) : "", isSel ? 1 : 0, soon ? 1 : 0, posKey, grpCol].join("|");
 
     let o = anyangOverlays[cw.id];
     if (!o || o.isDot !== isDot || o.hasTimer !== hasTimer || o.isCarCustom !== isCarCustom) {
@@ -387,7 +398,9 @@ function renderAnyangViewport(map, sw, ne, lv, now) {
           o.zebraDash.setPath(path);
         }
       }
-      o.el.className = "cw-hit" + (isSel ? " selected" : "");
+      o.el.className = "cw-hit" + (isSel ? " selected" : "") + (grpCol ? " grouped" : "");
+      if (grpCol) o.el.style.setProperty("--grp-col", grpCol);
+      else o.el.style.removeProperty("--grp-col");
       if (isDot) {
         const col = PHASE_COLORS[phase].main;
         o.el.innerHTML = '<span class="map-dot ' + cwMode + '" style="background:' + col + ';border-radius:' + (isCarCustom ? "3px" : "50%") + ';"></span>';
