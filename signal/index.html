@@ -2440,13 +2440,31 @@
         return; // 축소 시 클러스터는 syncViewportRegions에서 한 번에 통합 렌더링
       }
       const maxShown = lv <= 4 ? 100 : 160;
-      let shown = 0;
-      const activeIds = {};
+      const inViewList = [];
       for (const ix of seoulMap) {
-        const inView = ix.lat >= sw.getLat() && ix.lat <= ne.getLat() && ix.lng >= sw.getLng() && ix.lng <= ne.getLng();
-        if (!inView) continue;
-        if (shown >= maxShown) continue;
-        shown++;
+        if (ix.lat >= sw.getLat() && ix.lat <= ne.getLat() && ix.lng >= sw.getLng() && ix.lng <= ne.getLng()) {
+          inViewList.push(ix);
+          if (inViewList.length >= maxShown) break;
+        }
+      }
+      // 실시간 데이터 보유 교차로 우선 렌더링 (겹치는 횡단보도에서 실시간이 회색을 항상 이기게!)
+      inViewList.sort((a, b) => {
+        const la = (seoulLive[a.id] && seoulLive[a.id].item) ? 1 : 0;
+        const lb = (seoulLive[b.id] && seoulLive[b.id].item) ? 1 : 0;
+        return lb - la;
+      });
+      const claimedPedMids = []; // [lat, lng] 전역 12m 중복 제거
+      const isNearClaimed = (lat, lng) => {
+        for (let i = 0; i < claimedPedMids.length; i++) {
+          const dy = (lat - claimedPedMids[i][0]) * 111320;
+          const dx = (lng - claimedPedMids[i][1]) * 111320 * Math.cos(lat * Math.PI / 180);
+          if (dy * dy + dx * dx < 144) return true; // 12m 이내 동일 횡단보도
+        }
+        return false;
+      };
+      const CARDINAL_SET = { nt: 1, et: 1, st: 1, wt: 1 };
+      const activeIds = {};
+      for (const ix of inViewList) {
         activeIds[ix.id] = true;
         const live = seoulLive[ix.id];
         if (!seoulOverlays[ix.id]) {
@@ -2543,82 +2561,58 @@
           if (!seoulDirOverlays[ix.id]) seoulDirOverlays[ix.id] = {};
           const dirStore = seoulDirOverlays[ix.id];
           const seenKeys = {};
+          const cands = [];
           for (const d of ULSAN_DIRS) {
+            const rawDir = ix.dirs[d.k];
+            if (!rawDir) continue;
             const cwInfo = getDirCrosswalkInfo(ix, d);
             if (!cwInfo) continue;
-            if (isPedMode) {
-              const st = item ? item[d.k + "PdsgStatNm"] : null;
-              const cs = item ? item[d.k + "PdsgRmdrCs"] : null;
-              const hasLive = !!st;
-              const isG = hasLive && String(st).toLowerCase().includes("allowed");
-              const sec = hasLive ? seoulRemainingSec(cs, live.fetchedAt) : null;
-              const color = hasLive ? (isG ? "#16b857" : "#e03b31") : "#64748b";
-              const dashCol = hasLive ? (isG ? "#eafff1" : "#ffeceb") : "#f1f5f9";
-              const dk = d.k + "_p";
-              seenKeys[dk] = true;
-              drawnDirs++;
-              if (!dirStore[dk]) {
-                const base = new kakao.maps.Polyline({ path: cwInfo.path, strokeWeight: hasLive ? 10 : 6, strokeColor: color, strokeOpacity: hasLive ? 0.96 : 0.48, strokeStyle: "solid", zIndex: hasLive ? 3 : 2 });
-                const dash = new kakao.maps.Polyline({ path: cwInfo.path, strokeWeight: hasLive ? 5 : 3, strokeColor: dashCol, strokeOpacity: hasLive ? 0.98 : 0.68, strokeStyle: "shortdash", zIndex: hasLive ? 4 : 3 });
-                const el = document.createElement("button");
-                el.type = "button";
-                el.style.cssText = "display:inline-flex;align-items:center;justify-content:center;height:20px;padding:0 6px;border-radius:999px;border:1.5px solid #fff;color:#fff;font-size:10.5px;font-weight:900;font-variant-numeric:tabular-nums;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.4);";
-                el.addEventListener("click", (e) => { e.stopPropagation(); openSeoulSheet(ix.id); });
-                const lbl = new kakao.maps.CustomOverlay({ position: cwInfo.mid, content: el, yAnchor: hasLive ? 1.55 : 0.5, xAnchor: 0.5, zIndex: hasLive ? 10 : 5 });
-                dirStore[dk] = { base, dash, lbl, el };
-              }
-              const s = dirStore[dk];
-              s.base.setOptions({ strokeWeight: hasLive ? 10 : 6, strokeColor: color, strokeOpacity: hasLive ? 0.96 : 0.48, zIndex: hasLive ? 3 : 2 });
-              s.dash.setOptions({ strokeWeight: hasLive ? 5 : 3, strokeColor: dashCol, strokeOpacity: hasLive ? 0.98 : 0.68, zIndex: hasLive ? 4 : 3 });
-              s.el.style.background = color;
-              s.el.textContent = hasLive ? (sec !== null ? (sec + "s") : "●") : "";
-              s.el.style.width = hasLive ? "auto" : "10px";
-              s.el.style.height = hasLive ? "20px" : "10px";
-              s.el.style.padding = hasLive ? "0 6px" : "0";
-              s.el.style.borderWidth = hasLive ? "1.5px" : "1.5px";
-              if (!s.base.getMap()) s.base.setMap(map);
-              if (!s.dash.getMap()) s.dash.setMap(map);
-              if (!s.lbl.getMap()) s.lbl.setMap(map);
-            } else {
-              const sSt = item ? item[d.k + "StsgStatNm"] : null;
-              const sCs = item ? item[d.k + "StsgRmdrCs"] : null;
-              const lSt = item ? item[d.k + "LtsgStatNm"] : null;
-              const lCs = item ? item[d.k + "LtsgRmdrCs"] : null;
-              const hasAnyLive = !!(sSt || lSt);
-              const dk = d.k + "_c";
-              seenKeys[dk] = true;
-              drawnDirs++;
-              const parts = [];
-              if (sSt) {
-                const isG = String(sSt).toLowerCase().includes("allowed");
-                const sec = seoulRemainingSec(sCs, live.fetchedAt);
-                const c = isG ? "#2be36d" : "#ff5a52";
-                parts.push('<span style="display:inline-flex;align-items:center;gap:2px;color:' + c + ';">' + arrowSvg("straight", cwInfo.driveDeg, c) + (sec !== null ? sec : "") + '</span>');
-              }
-              if (lSt) {
-                const isG = String(lSt).toLowerCase().includes("allowed");
-                const sec = seoulRemainingSec(lCs, live.fetchedAt);
-                const c = isG ? "#2be36d" : "#ff5a52";
-                parts.push('<span style="display:inline-flex;align-items:center;gap:2px;color:' + c + ';">' + arrowSvg("left", cwInfo.driveDeg, c) + (sec !== null ? sec : "") + '</span>');
-              }
-              if (!parts.length) {
-                // 실시간 데이터 수신 전: 울산과 동일한 도로 진입 방향 회전 화살표(회색)
-                parts.push('<span style="display:inline-flex;align-items:center;color:#cbd5e1;">' + arrowSvg("straight", cwInfo.driveDeg, "#cbd5e1") + '</span>');
-              }
-              if (!dirStore[dk]) {
-                const el = document.createElement("button");
-                el.type = "button";
-                el.style.cssText = "display:inline-flex;align-items:center;gap:3px;height:22px;padding:0 5px;border-radius:6px;background:rgba(15,19,24,0.88);border:1.5px solid #64748b;font-size:10.5px;font-weight:800;font-variant-numeric:tabular-nums;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.45);";
-                el.addEventListener("click", (e) => { e.stopPropagation(); openSeoulSheet(ix.id); });
-                const lbl = new kakao.maps.CustomOverlay({ position: cwInfo.carMid, content: el, yAnchor: 0.5, xAnchor: 0.5, zIndex: 20 });
-                dirStore[dk] = { base: null, dash: null, lbl, el };
-              }
-              const s = dirStore[dk];
-              s.el.style.borderColor = hasAnyLive ? "#38bdf8" : "#64748b";
-              s.el.style.background = hasAnyLive ? "rgba(15,19,24,0.94)" : "rgba(15,19,24,0.72)";
-              s.el.innerHTML = parts.join('<span style="opacity:.4;margin:0 1px;">·</span>');
-              if (!s.lbl.getMap()) s.lbl.setMap(map);
+            const st = item ? item[d.k + "PdsgStatNm"] : null;
+            const cs = item ? item[d.k + "PdsgRmdrCs"] : null;
+            const hasLive = !!st;
+            const isOsm = rawDir.src === "osm";
+            // 실제 OSM 건널목이 아닌 추측 도로 선(road)은 미보정 회색일 때 아예 그리지 않음!
+            if (!hasLive && !isOsm) continue;
+            cands.push({ d, cwInfo, st, cs, hasLive, isOsm, isCard: !!CARDINAL_SET[d.k] });
+          }
+          // 우선순위: 실시간 > 실제 OSM 건널목 > 동서남북(직각) 방향
+          cands.sort((a, b) => (b.hasLive - a.hasLive) || (b.isOsm - a.isOsm) || (b.isCard - a.isCard));
+          for (const c of cands) {
+            const mLat = c.cwInfo.mid.getLat(), mLng = c.cwInfo.mid.getLng();
+            if (isNearClaimed(mLat, mLng)) continue; // 같은 교차로(et==ne) 및 인접(연등) 중복 제거!
+            claimedPedMids.push([mLat, mLng]);
+            const { d, cwInfo, st, cs, hasLive } = c;
+            const isG = hasLive && String(st).toLowerCase().includes("allowed");
+            const sec = hasLive ? seoulRemainingSec(cs, live.fetchedAt) : null;
+            const color = hasLive ? (isG ? "#16b857" : "#e03b31") : "#64748b";
+            const dashCol = hasLive ? (isG ? "#eafff1" : "#ffeceb") : "#f1f5f9";
+            const dk = d.k + "_p";
+            seenKeys[dk] = true;
+            drawnDirs++;
+            if (!dirStore[dk]) {
+              const base = new kakao.maps.Polyline({ path: cwInfo.path, strokeWeight: hasLive ? 10 : 6, strokeColor: color, strokeOpacity: hasLive ? 0.96 : 0.48, strokeStyle: "solid", zIndex: hasLive ? 5 : 2 });
+              const dash = new kakao.maps.Polyline({ path: cwInfo.path, strokeWeight: hasLive ? 5 : 3, strokeColor: dashCol, strokeOpacity: hasLive ? 0.98 : 0.68, strokeStyle: "shortdash", zIndex: hasLive ? 6 : 3 });
+              const el = document.createElement("button");
+              el.type = "button";
+              el.style.cssText = "display:inline-flex;align-items:center;justify-content:center;height:20px;padding:0 6px;border-radius:999px;border:1.5px solid #fff;color:#fff;font-size:10.5px;font-weight:900;font-variant-numeric:tabular-nums;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.4);white-space:nowrap;";
+              el.addEventListener("click", (e) => { e.stopPropagation(); openSeoulSheet(ix.id); });
+              const lbl = new kakao.maps.CustomOverlay({ position: cwInfo.mid, content: el, yAnchor: 0, xAnchor: 0, zIndex: hasLive ? 12 : 4 });
+              dirStore[dk] = { base, dash, lbl, el };
             }
+            const s = dirStore[dk];
+            s.base.setOptions({ strokeWeight: hasLive ? 10 : 6, strokeColor: color, strokeOpacity: hasLive ? 0.96 : 0.48, zIndex: hasLive ? 5 : 2 });
+            s.dash.setOptions({ strokeWeight: hasLive ? 5 : 3, strokeColor: dashCol, strokeOpacity: hasLive ? 0.98 : 0.68, zIndex: hasLive ? 6 : 3 });
+            s.el.style.background = color;
+            s.el.textContent = hasLive ? (sec !== null ? (sec + "s") : "●") : "";
+            s.el.style.width = hasLive ? "auto" : "10px";
+            s.el.style.height = hasLive ? "20px" : "10px";
+            s.el.style.padding = hasLive ? "0 6px" : "0";
+            s.el.style.borderWidth = "1.5px";
+            s.el.style.transform = hasLive ? "translate(-50%, -140%)" : "translate(-50%, -50%)";
+            s.lbl.setZIndex(hasLive ? 12 : 4);
+            if (!s.base.getMap()) s.base.setMap(map);
+            if (!s.dash.getMap()) s.dash.setMap(map);
+            if (!s.lbl.getMap()) s.lbl.setMap(map);
           }
           for (const dk of Object.keys(dirStore)) {
             if (!seenKeys[dk]) {
