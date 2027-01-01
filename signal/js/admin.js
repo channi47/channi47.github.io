@@ -787,8 +787,10 @@ function renderCustomTab() {
           '<div class="adm-item-title">' +
             '<span class="adm-badge ok">' + (r.cw.signalType === "car" ? "차량" : "보행") + '</span>' +
             '<span>' + escapeHtml(r.cw.name) + '</span>' +
+            (r.cw.by?.deviceLabel ? '<span class="adm-badge">' + escapeHtml(r.cw.by.deviceLabel) + '</span>' : '') +
+            (r.cw.by?.ip ? '<span class="adm-badge">IP ' + escapeHtml(r.cw.by.ip) + '</span>' : '') +
           '</div>' +
-          '<div class="adm-item-sub">ID: ' + escapeHtml(r.id) + ' · ' + escapeHtml(r.cw.dong || "") + ' · (' + r.cw.lat + ', ' + r.cw.lon + ')</div>' +
+          '<div class="adm-item-sub">ID: ' + escapeHtml(r.id) + (r.cw.by?.deviceId ? ' · 생성자 ' + escapeHtml(r.cw.by.deviceId) : '') + ' · ' + escapeHtml(r.cw.dong || "") + '</div>' +
         '</div>' +
         '<div class="adm-item-actions">' +
           mapLinkHtml(r.meta) +
@@ -960,23 +962,34 @@ function renderUsersTab() {
 
   if (sub === "by_user") {
     const groups = new Map();
-    for (const r of entries) {
-      const k = r.deviceId || "unknown";
+    const ensureGroup = (k, label, ip, at) => {
       if (!groups.has(k)) {
         groups.set(k, {
           deviceId: k,
-          deviceLabel: r.deviceLabel || "알 수 없는 기기",
-          ip: r.ip || null,
+          deviceLabel: label || "알 수 없는 기기",
+          ip: ip || null,
           count: 0,
-          lastAt: r.at || 0,
+          lastAt: at || 0,
           items: [],
+          created: [],
         });
       }
-      const g = groups.get(k);
+      return groups.get(k);
+    };
+
+    for (const r of entries) {
+      const g = ensureGroup(r.deviceId || "unknown", r.deviceLabel, r.ip, r.at);
       g.count++;
       if (r.ip && !g.ip) g.ip = r.ip;
       if ((r.at || 0) > g.lastAt) g.lastAt = r.at;
       g.items.push(r);
+    }
+
+    for (const [cid, cw] of Object.entries(fbState.custom || {})) {
+      if (!cw || !cw.by?.deviceId) continue;
+      const g = ensureGroup(cw.by.deviceId, cw.by.deviceLabel, cw.by.ip, 0);
+      if (cw.by.ip && !g.ip) g.ip = cw.by.ip;
+      g.created.push({ id: cid, cw });
     }
 
     tabContent.innerHTML = Array.from(groups.values()).map(g => {
@@ -985,6 +998,15 @@ function renderUsersTab() {
       const ipBlocked = !!(ipKey && blockedIps[ipKey]);
       const revKey = "revuser:" + g.deviceId;
       const isArmed = armedActionKey === revKey;
+      const createdHtml = g.created.length
+        ? '<div class="adm-item-sub" style="margin-top:6px;color:var(--sky);">만든 신호등 (' + g.created.length + '곳): ' +
+            g.created.map(x =>
+              '<a href="./?lat=' + encodeURIComponent(x.cw.lat) + '&lng=' + encodeURIComponent(x.cw.lon) + '&lv=3" target="_blank" rel="noopener" style="color:var(--green);text-decoration:underline;margin-right:6px;">' +
+                escapeHtml(x.cw.name) +
+              '</a>'
+            ).join("") +
+          '</div>'
+        : '';
       return (
         '<div class="adm-item">' +
           '<div class="adm-item-main">' +
@@ -993,10 +1015,12 @@ function renderUsersTab() {
               '<span>' + escapeHtml(g.deviceId) + '</span>' +
               (g.ip ? '<span class="adm-badge">IP ' + escapeHtml(g.ip) + '</span>' : '') +
               '<span class="adm-badge warn">수정 ' + g.count + '건</span>' +
+              (g.created.length ? '<span class="adm-badge ok">생성 ' + g.created.length + '곳</span>' : '') +
               (devBlocked ? '<span class="adm-badge danger">기기 차단됨</span>' : '') +
               (ipBlocked ? '<span class="adm-badge danger">IP 차단됨</span>' : '') +
             '</div>' +
             '<div class="adm-item-sub">최근 수정: ' + fmtDate(g.lastAt) + ' · 대상: ' + g.items.slice(0, 3).map(x => escapeHtml(x.meta.name)).join(", ") + '</div>' +
+            createdHtml +
           '</div>' +
           '<div class="adm-item-actions">' +
             '<button type="button" class="adm-btn ' + (isArmed ? "armed" : "warn") + '" data-act="revert-user" data-id="' + escapeHtml(g.deviceId) + '">' +

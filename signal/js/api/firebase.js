@@ -379,6 +379,35 @@ export function addCustomCrosswalk(cw) {
   store.emit("datasets:updated");
 }
 
+export function isMyCustomCrosswalk(cw) {
+  if (!cw || !cw.custom) return false;
+  if (!cw.by || !cw.by.deviceId) return true;
+  return cw.by.deviceId === getDeviceId();
+}
+
+export function deleteMyCustomCrosswalk(id) {
+  if (isCurrentUserBlocked()) return false;
+  const sid = String(id);
+  const list = loadCustomCrosswalks();
+  const target = list.find(c => String(c.id) === sid) || fbState.custom?.[sid] || null;
+  if (!target || !isMyCustomCrosswalk(target)) return false;
+
+  const nextList = list.filter(c => String(c.id) !== sid);
+  try { localStorage.setItem(LS_KEYS.custom, JSON.stringify(nextList)); } catch {}
+  if (fbState.custom) delete fbState.custom[sid];
+  fbDelete("custom/" + encodeURIComponent(sid));
+  fbDelete("anchors/" + encodeURIComponent(sid));
+  fbDelete("cfgs/" + encodeURIComponent(sid));
+  fbDelete("positions/" + encodeURIComponent(sid));
+  fbDelete("tod/" + encodeURIComponent(sid));
+  recordAuditLog("delete_custom", sid, target, null);
+
+  store.allCrosswalks = store.baseCrosswalks.concat(nextList);
+  store.emit("anyang:changed");
+  store.emit("datasets:updated");
+  return true;
+}
+
 export function getManualStateForCw(cw, now = Date.now()) {
   const curSlot = getTodSlot(now);
   const todAll = loadTodAll();

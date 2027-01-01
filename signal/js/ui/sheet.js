@@ -6,11 +6,13 @@ import {
 } from "../config.js";
 import {
   copyAnchorToMembers,
+  deleteMyCustomCrosswalk,
   getCwGeometry,
   getGroupMembers,
   getManualStateForCw,
   getMissingReportCount,
   getSignalFeedback,
+  isMyCustomCrosswalk,
   loadAnchor,
   loadCfg,
   loadGroups,
@@ -606,6 +608,9 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
             ? '<button type="button" class="mp-action-btn danger" id="fixHideBtn">없는 신호등 숨기기</button>'
             : '') +
         '</div>' +
+        (isMyCustomCrosswalk(meta.item)
+          ? '<button type="button" class="mp-action-btn danger" id="fixDeleteCustomBtn" style="width:100%;margin-top:6px;">내가 만든 신호등 삭제</button>'
+          : '') +
       '</div>';
 
     bodyEl.querySelector("#fixBackBtn")?.addEventListener("click", () => {
@@ -662,7 +667,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
         resetArmTimer = setTimeout(() => {
           resetArmed = false;
           render(Date.now(), true);
-        }, 3200);
+        }, 3000);
         render(Date.now(), true);
         return;
       }
@@ -681,6 +686,28 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
       submitMissingReport(meta.id);
       close();
       showToast("내 화면에서 숨겼고, 없음 제보가 기록됐어요");
+    });
+
+    let deleteCustomArmed = false;
+    bodyEl.querySelector("#fixDeleteCustomBtn")?.addEventListener("click", (e) => {
+      const btn = e.currentTarget;
+      if (!deleteCustomArmed) {
+        deleteCustomArmed = true;
+        btn.classList.add("armed");
+        btn.textContent = "한 번 더 누르면 영구 삭제!";
+        setTimeout(() => {
+          deleteCustomArmed = false;
+          if (btn.isConnected) {
+            btn.classList.remove("armed");
+            btn.textContent = "내가 만든 신호등 삭제";
+          }
+        }, 3000);
+        return;
+      }
+      if (deleteMyCustomCrosswalk(meta.id)) {
+        close();
+        showToast("내가 만든 신호등을 삭제했어요");
+      }
     });
   }
 
