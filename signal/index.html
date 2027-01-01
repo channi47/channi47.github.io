@@ -2311,7 +2311,7 @@
       if (seoulActive) renderSeoulOverlays();
       if (!silent) {
         if (mode === "ped" && ulsanActive) showToast("울산은 실시간 보행자 신호가 아직 없어요 (차량에서 확인)");
-        else if (mode === "car" && !ulsanActive && !seoulActive) showToast("평촌은 차량 신호 데이터가 아직 없어요 (보행에서 확인)");
+        else if (mode === "car" && !ulsanActive && !seoulActive) showToast("안양은 차량 신호 데이터가 아직 없어요 (보행에서 확인)");
       }
     }
     document.getElementById("btnModePed").addEventListener("click", () => setSignalMode("ped", false));
@@ -2591,7 +2591,7 @@
         const pcCount = (typeof allCrosswalks !== "undefined" ? allCrosswalks : []).filter(cw => cw.lat && cw.lon && !hiddenSet.has(cw.id) && (cw.hasSignal !== false || cw.custom)).length;
         const regions = [
           { name: "서울", count: seoulMap.length || 2758, lat: 37.556879, lng: 126.909397, color: "#16b857" },
-          { name: "평촌", count: pcCount, lat: 37.3943, lng: 126.9568, color: "#2be36d" },
+          { name: "안양", count: pcCount, lat: 37.3943, lng: 126.9568, color: "#2be36d" },
           { name: "울산", count: ulsanMap.length || 402, lat: 35.5384, lng: 129.3114, color: "#38bdf8" }
         ];
         for (const rg of regions) {
