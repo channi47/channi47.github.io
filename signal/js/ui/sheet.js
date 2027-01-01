@@ -1180,13 +1180,38 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
         '</div>'
       : "";
 
+    const isMine = isMyCustomCrosswalk(meta.item);
     const actionsHtml = !hasTimer
       ? '<button type="button" class="btn primary ecc-btn" id="shStartMeasureBtn">버튼 2번으로 시간 재서 공유하기</button>' +
-        '<button type="button" class="fix-entry-btn" id="shOpenFixBtn">위치 옮기기 · 묶기 · 숨기기</button>'
+        '<button type="button" class="fix-entry-btn" id="shOpenFixBtn">위치 옮기기 · 묶기 · 숨기기</button>' +
+        (isMine ? '<button type="button" class="mp-action-btn danger" id="shDeleteCustomBtn" style="width:100%;margin-top:6px;">내가 만든 신호등 삭제</button>' : '')
       : fbHtml +
-        '<button type="button" class="fix-entry-btn" id="shOpenFixBtn">시간 다시 재기 · 오류 수정</button>';
+        '<button type="button" class="fix-entry-btn" id="shOpenFixBtn">시간 다시 재기 · 오류 수정</button>' +
+        (isMine ? '<button type="button" class="mp-action-btn danger" id="shDeleteCustomBtn" style="width:100%;margin-top:6px;">내가 만든 신호등 삭제</button>' : '');
 
     bodyEl.innerHTML = heroHtml + actionsHtml;
+
+    let shDelArmed = false;
+    bodyEl.querySelector("#shDeleteCustomBtn")?.addEventListener("click", (e) => {
+      const btn = e.currentTarget;
+      if (!shDelArmed) {
+        shDelArmed = true;
+        btn.classList.add("armed");
+        btn.textContent = "한 번 더 누르면 영구 삭제!";
+        setTimeout(() => {
+          shDelArmed = false;
+          if (btn.isConnected) {
+            btn.classList.remove("armed");
+            btn.textContent = "내가 만든 신호등 삭제";
+          }
+        }, 3000);
+        return;
+      }
+      if (deleteMyCustomCrosswalk(meta.id)) {
+        close();
+        showToast("내가 만든 신호등을 삭제했어요");
+      }
+    });
 
     bodyEl.querySelector("#shFbOk")?.addEventListener("click", () => {
       submitSignalFeedback(manualId, "ok");
