@@ -2668,14 +2668,22 @@
           redSec: p.redSec || null
         };
         if (p.phase && p.phase !== info.phase && p.remSec != null) {
-          // 색 전환 감지: 직전 색이 남은 시간 + 경과 시간 기준 실제 길이 학습
+          // 전환 경계 정밀 학습: 이전 남은 시간이 10초 이하에서 새 색으로 넘어온 직후에만 계산
+          // trueNewLen = 새 남은 시간(info.sec) + (경과 시간 - 이전 남은 시간)
           const elapsed = (now - (p.at || now)) / 1000;
-          if (elapsed > 1 && elapsed < 240) {
-            const est = Math.round(Math.max(p.remSec, info.sec));
-            if (est >= 5 && est <= 240) {
-              if (info.phase === "green") entry.greenSec = est;
-              else entry.redSec = est;
-              changed = true;
+          const spentInNew = Math.max(0, elapsed - p.remSec);
+          if (p.remSec <= 10 && elapsed > 0.5 && elapsed <= p.remSec + 25 && spentInNew <= 25) {
+            const trueLen = Math.round(info.sec + spentInNew);
+            if (trueLen >= 5 && trueLen <= 240) {
+              const field = info.phase === "green" ? "greenSec" : "redSec";
+              const oldVal = entry[field];
+              if (oldVal && Math.abs(oldVal - trueLen) <= 15) {
+                entry[field] = Math.round(oldVal * 0.6 + trueLen * 0.4); // 안정화 평균(EMA)
+                changed = true;
+              } else if (!oldVal || spentInNew <= 12) {
+                entry[field] = trueLen;
+                changed = true;
+              }
             }
           }
         }
