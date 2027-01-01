@@ -48,17 +48,11 @@ export function loadHiddenSet() {
 export function saveHiddenSet(set) {
   const arr = Array.from(set);
   try { localStorage.setItem(LS_KEYS.hidden, JSON.stringify(arr)); } catch {}
-  const mapObj = {};
-  arr.forEach(id => { mapObj[id] = true; });
-  fbState.hidden = mapObj;
-  fbPut("hidden", mapObj);
   store.emit("anyang:changed");
 }
 
 export function resetAllHidden() {
   try { localStorage.removeItem(LS_KEYS.hidden); } catch {}
-  fbState.hidden = {};
-  fbDelete("hidden");
   store.emit("anyang:changed");
 }
 
@@ -272,6 +266,33 @@ export function submitSignalFeedback(manualId, vote) {
   return { ...next, myVote: vote };
 }
 
+const LS_MISSING_PREFIX = "sig_v2_missing_";
+
+export function getMissingReportCount(id) {
+  const rec = (fbState.missing_reports && fbState.missing_reports[id]) || readLS("sig_v2_mr_" + id, null);
+  return Number(rec && rec.count) || 0;
+}
+
+export function submitMissingReport(id) {
+  const key = String(id);
+  try {
+    if (localStorage.getItem(LS_MISSING_PREFIX + key)) {
+      return getMissingReportCount(key);
+    }
+  } catch {}
+  const nextCount = getMissingReportCount(key) + 1;
+  const next = { count: nextCount, at: Date.now() };
+  if (!fbState.missing_reports) fbState.missing_reports = {};
+  fbState.missing_reports[key] = next;
+  try {
+    localStorage.setItem("sig_v2_mr_" + key, JSON.stringify(next));
+    localStorage.setItem(LS_MISSING_PREFIX + key, "1");
+  } catch {}
+  fbPut("missing_reports/" + encodeURIComponent(key), next);
+  store.emit("anyang:changed");
+  return nextCount;
+}
+
 // ===== Firebase Mirror & Live SSE =====
 
 function applyFbMirror() {
@@ -301,10 +322,6 @@ function applyFbMirror() {
         try { localStorage.setItem(posKey(id), JSON.stringify(v)); } catch {}
       }
     });
-  }
-  if (fbState.hidden && typeof fbState.hidden === "object") {
-    const hList = Object.keys(fbState.hidden).filter(k => fbState.hidden[k]);
-    try { localStorage.setItem(LS_KEYS.hidden, JSON.stringify(hList)); } catch {}
   }
   if (fbState.custom && typeof fbState.custom === "object") {
     const cList = Object.values(fbState.custom).filter(v => v && v.id);

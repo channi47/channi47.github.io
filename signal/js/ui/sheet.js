@@ -9,6 +9,7 @@ import {
   getCwGeometry,
   getGroupMembers,
   getManualStateForCw,
+  getMissingReportCount,
   getSignalFeedback,
   loadAnchor,
   loadCfg,
@@ -20,6 +21,7 @@ import {
   saveCfg,
   saveGroupsMap,
   saveHiddenSet,
+  submitMissingReport,
   submitSignalFeedback,
 } from "../api/firebase.js";
 import { fetchSeoulLive, getSeoulError, pollUlsanLive } from "../api/relay.js";
@@ -675,8 +677,9 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
       const h = loadHiddenSet();
       h.add(meta.id);
       saveHiddenSet(h);
+      submitMissingReport(meta.id);
       close();
-      showToast("지도에서 숨겼어요 (하단 [숨긴 것 복원]으로 되돌릴 수 있어요)");
+      showToast("내 화면에서 숨겼고, 없음 제보가 기록됐어요");
     });
   }
 
@@ -1058,7 +1061,12 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
         }
       : { phase, text: isSet ? "색만 기록됨" : "아직 시간 없음" };
 
-    updateHeader(meta, kindBadge + trustBadge, subText, miniSummary);
+    const missingCnt = getMissingReportCount(meta.id);
+    const missingBadge = missingCnt >= 2
+      ? '<span class="sh-badge warn">없음 제보 ' + missingCnt + '건</span>'
+      : '';
+
+    updateHeader(meta, kindBadge + trustBadge + missingBadge, subText, miniSummary);
 
     if (store.alertTarget && store.alertTarget.region === meta.region && store.alertTarget.id === String(meta.id)) {
       evaluateSignalAlert(phase, st.remaining, showToast);
