@@ -2368,14 +2368,16 @@
       const b = map.getBounds();
       const sw = b.getSouthWest(), ne = b.getNorthEast();
       const lv = map.getLevel();
-      const maxShown = lv <= 4 ? 100 : (lv === 5 ? 160 : 400);
+      if (lv >= 6) {
+        clearSeoulOverlays();
+        return; // 축소 시 클러스터는 syncViewportRegions에서 한 번에 통합 렌더링
+      }
+      const maxShown = lv <= 4 ? 100 : 160;
       let shown = 0;
-      const clusterPts = [];
       const activeIds = {};
       for (const ix of seoulMap) {
         const inView = ix.lat >= sw.getLat() && ix.lat <= ne.getLat() && ix.lng >= sw.getLng() && ix.lng <= ne.getLng();
         if (!inView) continue;
-        if (lv >= 6) { clusterPts.push({ lat: ix.lat, lng: ix.lng }); continue; }
         if (shown >= maxShown) continue;
         shown++;
         activeIds[ix.id] = true;
@@ -2421,16 +2423,10 @@
           entry.el.style.borderColor = dotColor === "#64748b" ? "#475569" : dotColor;
           entry.el.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:' + dotColor + ';display:inline-block;flex-shrink:0;"></span><span>' + (ix.name || ix.id) + secLabel + '</span>';
         }
-        entry.ov.setMap(map);
+        if (!entry.ov.getMap()) entry.ov.setMap(map);
       }
       for (const id of Object.keys(seoulOverlays)) {
         if (!activeIds[id]) seoulOverlays[id].ov.setMap(null);
-      }
-      if (lv >= 6) {
-        clearSeoulOverlays();
-        renderClusters(clusterPts, false);
-      } else {
-        clearClusterOverlays();
       }
     }
     async function fetchSeoulLive(id) {
@@ -2526,17 +2522,49 @@
     });
     setInterval(() => {
       if (selectedSeoulId) renderSeoulSheetDirs(selectedSeoulId);
-      if (seoulActive) renderSeoulOverlays();
+      if (seoulActive && map && map.getLevel() < 6 && Object.keys(seoulLive).length > 0) renderSeoulOverlays();
     }, 1000);
 
     function syncViewportRegions() {
       const b = map.getBounds();
       if (!b) return;
+      const lv = map.getLevel();
       const sw = b.getSouthWest(), ne = b.getNorthEast();
       const inU = boundsOverlap(sw, ne, 35.40, 35.68, 129.12, 129.46);
       const inS = boundsOverlap(sw, ne, 37.40, 37.72, 126.75, 127.20);
       setUlsanMode(inU);
       setSeoulMode(inS);
+      if (lv >= 6) {
+        clearOverlays();
+        clearSeoulOverlays();
+        if (typeof ulsanOverlays !== "undefined") { Object.values(ulsanOverlays).forEach(clearUlsanEntry); }
+        const hiddenMap = loadHidden();
+        const allPts = [];
+        for (const s of (typeof allSignals === "function" ? allSignals() : [])) {
+          if (hiddenMap[s.id]) continue;
+          const pos = typeof getPos === "function" ? getPos(s) : { lat: s.lat, lng: s.lng };
+          if (pos.lat >= sw.getLat() && pos.lat <= ne.getLat() && pos.lng >= sw.getLng() && pos.lng <= ne.getLng()) {
+            allPts.push({ lat: pos.lat, lng: pos.lng });
+          }
+        }
+        if (inS && seoulMap.length) {
+          for (const ix of seoulMap) {
+            if (ix.lat >= sw.getLat() && ix.lat <= ne.getLat() && ix.lng >= sw.getLng() && ix.lng <= ne.getLng()) {
+              allPts.push({ lat: ix.lat, lng: ix.lng });
+            }
+          }
+        }
+        if (inU && ulsanMap.length) {
+          for (const ix of ulsanMap) {
+            if (ix.lat >= sw.getLat() && ix.lat <= ne.getLat() && ix.lng >= sw.getLng() && ix.lng <= ne.getLng()) {
+              allPts.push({ lat: ix.lat, lng: ix.lng });
+            }
+          }
+        }
+        renderClusters(allPts, false);
+        return;
+      }
+      clearClusterOverlays();
       if (inU) renderUlsanOverlays();
       if (inS) renderSeoulOverlays();
       rebuildOverlays();
