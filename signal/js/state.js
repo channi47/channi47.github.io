@@ -33,6 +33,7 @@ const listeners = new Map();
 export const store = {
   signalMode: "ped", // "ped" | "car"
   mapType: "ROADMAP", // "ROADMAP" | "HYBRID"
+  filterStatus: "all", // "all" | "registered" | "unregistered"
   onlyCalibrated: false,
   onlyIntersections: false,
 

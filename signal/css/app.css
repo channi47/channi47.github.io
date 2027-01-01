@@ -2013,3 +2013,35 @@ body.draw-open .map-controls {
 .fc-title { font-size: 13.5px; font-weight: 800; }
 .fc-desc { font-size: 11.5px; color: var(--text-dim); line-height: 1.35; }
 .fc-arrow { font-size: 18px; color: var(--text-dim); font-weight: 700; }
+
+/* Bottom Dock Segmented Filter (전체 / 등록 / 미등록) */
+.dock-seg {
+  height: 40px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--glass);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255,255,255,0.06);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.dock-seg-btn {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s, color 0.14s;
+}
+.dock-seg-btn.active {
+  background: var(--highlight);
+  color: #121519;
+}

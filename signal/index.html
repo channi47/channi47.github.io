@@ -11,8 +11,8 @@
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="css/tokens.css?v=20270101d">
-  <link rel="stylesheet" href="css/app.css?v=20270101d">
+  <link rel="stylesheet" href="css/tokens.css?v=20270101e">
+  <link rel="stylesheet" href="css/app.css?v=20270101e">
   <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=deb8841ffde644356d5eec94764ab0ea&autoload=false"></script>
 </head>
 <body>
@@ -113,10 +113,13 @@
       <button id="btnFavDrawer" class="dock-btn" type="button">
         ★ 즐겨찾기 <span id="favCountBadge" class="dock-badge" hidden>0</span>
       </button>
-      <button id="btnCalFilter" class="dock-btn" type="button" aria-pressed="false">시간 있는 것만</button>
-      <button id="btnInterFilter" class="dock-btn" type="button" hidden aria-pressed="false">큰 사거리만</button>
-      <button id="btnOpenAdd" class="dock-btn accent" type="button" hidden>+ 신호등 등록</button>
-      <button id="btnResetHidden" class="dock-btn" type="button" hidden>숨긴 것 복원</button>
+      <div class="dock-seg" role="group" aria-label="등록 상태 필터">
+        <button class="dock-seg-btn active" type="button" data-reg-filter="all" aria-pressed="true">전체</button>
+        <button class="dock-seg-btn" type="button" data-reg-filter="registered" aria-pressed="false">등록</button>
+        <button class="dock-seg-btn" type="button" data-reg-filter="unregistered" aria-pressed="false">미등록</button>
+      </div>
+      <button id="btnOpenAdd" class="dock-btn accent" type="button" hidden>+ 등록</button>
+      <button id="btnResetHidden" class="dock-btn" type="button" hidden>복원</button>
     </nav>
 
     <!-- Unified Signal Bottom Sheet (Seoul / Ulsan / Anyang / Custom) -->
@@ -229,6 +232,6 @@
     <div id="mapToast" class="toast" role="status" aria-live="polite"></div>
   </main>
 
-  <script type="module" src="js/main.js?v=20270101d"></script>
+  <script type="module" src="js/main.js?v=20270101e"></script>
 </body>
 </html>

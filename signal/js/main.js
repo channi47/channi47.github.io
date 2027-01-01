@@ -1,18 +1,18 @@
-import { LS_KEYS, REGIONS } from "./config.js?v=20270101d";
+import { LS_KEYS, REGIONS } from "./config.js";
 import {
   getManualStateForCw,
   loadHiddenSet,
   preloadAllLearnedSeoul,
   resetAllHidden,
   startFirebaseSync,
-} from "./api/firebase.js?v=20270101d";
+} from "./api/firebase.js";
 import {
   fetchSeoulLive,
   loadAnyangData,
   loadSeoulMapOnce,
   loadUlsanMapOnce,
   pollUlsanLive,
-} from "./api/relay.js?v=20270101d";
+} from "./api/relay.js";
 import {
   initKakaoMap,
   panToLocation,
@@ -20,20 +20,20 @@ import {
   toggleGps,
   zoomIn,
   zoomOut,
-} from "./map/kakao-map.js?v=20270101d";
+} from "./map/kakao-map.js";
 import {
   setRendererCallbacks,
   startTickLoop,
   syncViewport,
-} from "./map/renderer.js?v=20270101d";
-import { buildSearchIndex } from "./search-index.js?v=20270101d";
-import { extractSeoulSignals, extractUlsanSignals } from "./signal-engine.js?v=20270101d";
-import { store } from "./state.js?v=20270101d";
-import { clearSignalAlert, evaluateSignalAlert } from "./ui/alerts.js?v=20270101d";
-import { initDrawUI } from "./ui/draw.js?v=20270101d";
-import { initFavoritesUI } from "./ui/favorites.js?v=20270101d";
-import { initSearchUI } from "./ui/search.js?v=20270101d";
-import { initSheetUI } from "./ui/sheet.js?v=20270101d";
+} from "./map/renderer.js";
+import { buildSearchIndex } from "./search-index.js";
+import { extractSeoulSignals, extractUlsanSignals } from "./signal-engine.js";
+import { store } from "./state.js";
+import { clearSignalAlert, evaluateSignalAlert } from "./ui/alerts.js";
+import { initDrawUI } from "./ui/draw.js";
+import { initFavoritesUI } from "./ui/favorites.js";
+import { initSearchUI } from "./ui/search.js";
+import { initSheetUI } from "./ui/sheet.js";
 
 let toastTimer = null;
 function showToast(msg) {
@@ -255,25 +255,26 @@ function boot() {
   document.getElementById("btnZoomOut")?.addEventListener("click", zoomOut);
   document.getElementById("btnGps")?.addEventListener("click", () => toggleGps(showToast));
 
-  // Bind Bottom Dock Controls
-  const btnCal = document.getElementById("btnCalFilter");
-  btnCal?.addEventListener("click", () => {
-    store.onlyCalibrated = !store.onlyCalibrated;
-    btnCal.classList.toggle("active", store.onlyCalibrated);
-    btnCal.setAttribute("aria-pressed", String(store.onlyCalibrated));
-    btnCal.textContent = store.onlyCalibrated ? "시간 있는 것만 ✓" : "시간 있는 것만";
-    syncViewport();
-    showToast(store.onlyCalibrated ? "시간이 나오는 신호등만 보여드려요" : "모든 신호등을 보여드려요");
-  });
-
-  const btnInter = document.getElementById("btnInterFilter");
-  btnInter?.addEventListener("click", () => {
-    store.onlyIntersections = !store.onlyIntersections;
-    btnInter.classList.toggle("active", store.onlyIntersections);
-    btnInter.setAttribute("aria-pressed", String(store.onlyIntersections));
-    btnInter.textContent = store.onlyIntersections ? "큰 사거리만 ✓" : "큰 사거리만";
-    syncViewport();
-    showToast(store.onlyIntersections ? "큰 사거리 횡단보도만 보여드려요" : "작은 길 횡단보도까지 다 보여드려요");
+  // Bind Bottom Dock Controls (전체 / 등록 / 미등록)
+  document.querySelectorAll("[data-reg-filter]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const next = btn.dataset.regFilter || "all";
+      store.filterStatus = next;
+      store.onlyCalibrated = next === "registered";
+      document.querySelectorAll("[data-reg-filter]").forEach(b => {
+        const active = b.dataset.regFilter === next;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-pressed", String(active));
+      });
+      syncViewport();
+      const msg =
+        next === "registered"
+          ? "등록된 신호등만 보여드려요"
+          : next === "unregistered"
+            ? "미등록 신호등만 보여드려요"
+            : "전체 신호등을 보여드려요";
+      showToast(msg);
+    });
   });
 
   document.getElementById("btnOpenAdd")?.addEventListener("click", () => drawUI.startDrawMode("add"));

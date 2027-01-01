@@ -274,6 +274,12 @@ function pickSummaryColor(signals, isPedMode) {
   return { phase: "red", sec: filtered[0].sec };
 }
 
+function matchesStatusFilter(isRegistered) {
+  if (store.filterStatus === "registered") return isRegistered;
+  if (store.filterStatus === "unregistered") return !isRegistered;
+  return true;
+}
+
 // ===== Anyang Rendering =====
 
 function renderAnyangViewport(map, sw, ne, lv, now) {
@@ -289,13 +295,12 @@ function renderAnyangViewport(map, sw, ne, lv, now) {
     if (cw.hasSignal === false && !cw.custom) continue;
     const cwMode = cw.signalType === "car" ? "car" : "ped";
     if (cwMode !== store.signalMode) continue;
-    if (store.onlyIntersections && cw.isIntersection === false && !cw.custom) continue;
 
     const p = getCwGeometry(cw);
     if (p.lat < sw.getLat() || p.lat > ne.getLat() || p.lng < sw.getLng() || p.lng > ne.getLng()) continue;
 
     const st = getManualStateForCw(cw, now);
-    if (store.onlyCalibrated && !st.anchor) continue;
+    if (!matchesStatusFilter(!!st.anchor)) continue;
     activeIds.add(cw.id);
 
     const isSel = isSelected("anyang", cw.id);
@@ -442,7 +447,9 @@ function renderSeoulViewport(map, sw, ne, lv, now) {
   for (const ix of store.seoulMap) {
     if (ix.lat >= minLat && ix.lat <= maxLat && ix.lng >= minLng && ix.lng <= maxLng) {
       const extracted = extractSeoulSignals(store.seoulLive[ix.id], store.learnedMem["seoul:" + ix.id], now);
-      if (store.onlyCalibrated && !extracted.hasData) continue;
+      const manualCheck = !extracted.hasData ? getManualStateForCw({ id: "seoul_" + ix.id }, now) : null;
+      const isReg = extracted.hasData || !!(manualCheck && manualCheck.anchor);
+      if (!matchesStatusFilter(isReg)) continue;
       const modeSigCount = extracted.signals.filter(s => (isPed ? s.isPed : !s.isPed)).length;
       const isSecondary = (ix.name || "").includes("연등") ? 1 : 0;
       inView.push({ ix, extracted, modeSigCount, isSecondary });
@@ -745,7 +752,7 @@ function renderUlsanViewport(map, sw, ne, lv, now) {
       now
     );
 
-    if (store.onlyCalibrated && !extracted.hasData) continue;
+    if (!matchesStatusFilter(extracted.hasData)) continue;
     const hasRelevant = extracted.signals.some(s => (isPed ? s.isPed : !s.isPed));
     if (isPed && !hasRelevant) continue;
 
