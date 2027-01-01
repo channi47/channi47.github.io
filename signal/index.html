@@ -1275,7 +1275,7 @@
         visiblePts.push({ lat: p.lat, lng: p.lon !== undefined ? p.lon : p.lng });
         return;
       }
-      if (lv >= 4) {
+      if (lv >= 5) {
         const visualState = stCheck.anchor ? stCheck.phase : "unset";
         const dotCol = visualState === "green" ? "#2be36d" : (visualState === "red" ? "#ff4d42" : "#64748b");
         const dot = document.createElement("div");
@@ -1997,6 +1997,7 @@
       if (entry.stripes) {
         Object.values(entry.stripes).forEach(s => {
           s.base.setMap(null); s.dash.setMap(null); s.lbl.setMap(null);
+          s.barMounted = false; s.lblMounted = false;
         });
       }
     }
@@ -2008,7 +2009,7 @@
       const b = map.getBounds();
       const sw = b.getSouthWest(), ne = b.getNorthEast();
       const level = map.getLevel();
-      const maxShown = level <= 3 ? 60 : (level <= 4 ? 140 : (level <= 6 ? 80 : 40));
+      const maxShown = level <= 4 ? 120 : (level <= 6 ? 180 : 300);
       let shown = 0;
       for (const ix of ulsanMap) {
         const inView = ix.lat >= sw.getLat() && ix.lat <= ne.getLat() && ix.lng >= sw.getLng() && ix.lng <= ne.getLng();
@@ -2026,17 +2027,17 @@
           ulsanOverlays[ix.crsrdId] = { ov, el, ix, stripes: {} };
         }
         const entry = ulsanOverlays[ix.crsrdId];
-        // When zoomed in (level <= 3), hide center pill in favor of directional crosswalk stripes!
-        entry.ov.setMap(level <= 3 ? null : map);
+        // When zoomed in (level <= 4), hide center pill in favor of directional badges!
+        entry.ov.setMap(level <= 4 ? null : map);
       }
       updateUlsanTicks();
     }
     function updateUlsanTicks() {
       if (!ulsanActive) return;
       const level = map.getLevel();
-      const showStripes = level <= 3;
+      const showStripes = level <= 4;
       const isCluster = level >= 6;
-      const isDot = level >= 4 && level <= 5;
+      const isDot = level === 5;
       const b = map.getBounds();
       const sw = b.getSouthWest(), ne = b.getNorthEast();
       const clusterPts = [];
