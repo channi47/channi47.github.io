@@ -2504,8 +2504,8 @@
           entry.el.title = ix.name || ix.id;
         }
         let drawnDirs = 0;
-        if (lv <= 4 && live && live.item && ix.dirs) {
-          const item = live.item;
+        if (lv <= 4 && ix.dirs) {
+          const item = (live && live.item) ? live.item : null;
           if (!seoulDirOverlays[ix.id]) seoulDirOverlays[ix.id] = {};
           const dirStore = seoulDirOverlays[ix.id];
           const seenKeys = {};
@@ -2513,37 +2513,47 @@
             const cwInfo = getDirCrosswalkInfo(ix, d.k);
             if (!cwInfo) continue;
             if (isPedMode) {
-              const st = item[d.k + "PdsgStatNm"], cs = item[d.k + "PdsgRmdrCs"];
-              if (!st) continue;
-              const isG = String(st).toLowerCase().includes("allowed");
-              const sec = seoulRemainingSec(cs, live.fetchedAt);
-              const color = isG ? "#16b857" : "#e03b31";
-              const dashCol = isG ? "#eafff1" : "#ffeceb";
+              const st = item ? item[d.k + "PdsgStatNm"] : null;
+              const cs = item ? item[d.k + "PdsgRmdrCs"] : null;
+              const hasLive = !!st;
+              const isG = hasLive && String(st).toLowerCase().includes("allowed");
+              const sec = hasLive ? seoulRemainingSec(cs, live.fetchedAt) : null;
+              const color = hasLive ? (isG ? "#16b857" : "#e03b31") : "#64748b";
+              const dashCol = hasLive ? (isG ? "#eafff1" : "#ffeceb") : "#f1f5f9";
               const dk = d.k + "_p";
               seenKeys[dk] = true;
               drawnDirs++;
               if (!dirStore[dk]) {
-                const base = new kakao.maps.Polyline({ path: cwInfo.path, strokeWeight: 8, strokeColor: color, strokeOpacity: 0.92, zIndex: 15 });
+                const base = new kakao.maps.Polyline({ path: cwInfo.path, strokeWeight: 8, strokeColor: color, strokeOpacity: hasLive ? 0.92 : 0.78, zIndex: 15 });
                 const dash = new kakao.maps.Polyline({ path: cwInfo.path, strokeWeight: 3, strokeColor: dashCol, strokeOpacity: 0.95, strokeStyle: "shortdash", zIndex: 16 });
                 const el = document.createElement("button");
                 el.type = "button";
-                el.style.cssText = "display:inline-flex;align-items:center;justify-content:center;height:20px;padding:0 6px;border-radius:999px;border:1.5px solid #fff;color:#fff;font-size:10.5px;font-weight:900;font-variant-numeric:tabular-nums;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.4);";
+                el.style.cssText = "display:inline-flex;align-items:center;justify-content:center;height:18px;padding:0 5px;border-radius:999px;border:1.5px solid #fff;color:#fff;font-size:10px;font-weight:900;font-variant-numeric:tabular-nums;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.4);";
                 el.addEventListener("click", (e) => { e.stopPropagation(); openSeoulSheet(ix.id); });
                 const lbl = new kakao.maps.CustomOverlay({ position: cwInfo.mid, content: el, yAnchor: 0.5, xAnchor: 0.5, zIndex: 20 });
                 dirStore[dk] = { base, dash, lbl, el };
               }
               const s = dirStore[dk];
-              s.base.setOptions({ strokeColor: color });
+              s.base.setOptions({ strokeColor: color, strokeOpacity: hasLive ? 0.92 : 0.78 });
               s.dash.setOptions({ strokeColor: dashCol });
               s.el.style.background = color;
-              s.el.textContent = sec !== null ? (sec + "s") : "●";
+              s.el.textContent = hasLive ? (sec !== null ? (sec + "s") : "●") : "";
+              s.el.style.width = hasLive ? "auto" : "12px";
+              s.el.style.height = hasLive ? "20px" : "12px";
+              s.el.style.padding = hasLive ? "0 6px" : "0";
               if (!s.base.getMap()) s.base.setMap(map);
               if (!s.dash.getMap()) s.dash.setMap(map);
-              if (!s.lbl.getMap()) s.lbl.setMap(map);
+              if (hasLive) {
+                if (!s.lbl.getMap()) s.lbl.setMap(map);
+              } else {
+                if (s.lbl.getMap()) s.lbl.setMap(null);
+              }
             } else {
-              const sSt = item[d.k + "StsgStatNm"], sCs = item[d.k + "StsgRmdrCs"];
-              const lSt = item[d.k + "LtsgStatNm"], lCs = item[d.k + "LtsgRmdrCs"];
-              if (!sSt && !lSt) continue;
+              const sSt = item ? item[d.k + "StsgStatNm"] : null;
+              const sCs = item ? item[d.k + "StsgRmdrCs"] : null;
+              const lSt = item ? item[d.k + "LtsgStatNm"] : null;
+              const lCs = item ? item[d.k + "LtsgRmdrCs"] : null;
+              const hasAnyLive = !!(sSt || lSt);
               const dk = d.k + "_c";
               seenKeys[dk] = true;
               drawnDirs++;
@@ -2560,15 +2570,21 @@
                 const c = isG ? "#2be36d" : "#ff5a52";
                 parts.push('<span style="display:inline-flex;align-items:center;gap:2px;color:' + c + ';">' + arrowSvg("left", cwInfo.driveDeg, c) + (sec !== null ? sec : "") + '</span>');
               }
+              if (!parts.length) {
+                // 실시간 데이터 수신 전: 울산과 동일한 도로 진입 방향 회전 화살표(회색)
+                parts.push('<span style="display:inline-flex;align-items:center;color:#cbd5e1;">' + arrowSvg("straight", cwInfo.driveDeg, "#cbd5e1") + '</span>');
+              }
               if (!dirStore[dk]) {
                 const el = document.createElement("button");
                 el.type = "button";
-                el.style.cssText = "display:inline-flex;align-items:center;gap:3px;height:22px;padding:0 6px;border-radius:6px;background:rgba(15,19,24,0.92);border:1.5px solid #38bdf8;font-size:10.5px;font-weight:800;font-variant-numeric:tabular-nums;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.45);";
+                el.style.cssText = "display:inline-flex;align-items:center;gap:3px;height:22px;padding:0 5px;border-radius:6px;background:rgba(15,19,24,0.88);border:1.5px solid #64748b;font-size:10.5px;font-weight:800;font-variant-numeric:tabular-nums;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.45);";
                 el.addEventListener("click", (e) => { e.stopPropagation(); openSeoulSheet(ix.id); });
                 const lbl = new kakao.maps.CustomOverlay({ position: cwInfo.carMid, content: el, yAnchor: 0.5, xAnchor: 0.5, zIndex: 20 });
                 dirStore[dk] = { base: null, dash: null, lbl, el };
               }
               const s = dirStore[dk];
+              s.el.style.borderColor = hasAnyLive ? "#38bdf8" : "#64748b";
+              s.el.style.background = hasAnyLive ? "rgba(15,19,24,0.94)" : "rgba(15,19,24,0.72)";
               s.el.innerHTML = parts.join('<span style="opacity:.4;margin:0 1px;">·</span>');
               if (!s.lbl.getMap()) s.lbl.setMap(map);
             }
