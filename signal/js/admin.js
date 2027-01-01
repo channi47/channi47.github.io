@@ -128,12 +128,12 @@ function escapeHtml(s) {
     .replace(/"/g, "&quot;");
 }
 
-function fmtDate(ts) {
+function fmtDate(ts, withSec = false) {
   if (!ts) return "—";
   const d = new Date(ts);
-  return (d.getMonth() + 1) + "/" + d.getDate() + " " +
-    String(d.getHours()).padStart(2, "0") + ":" +
-    String(d.getMinutes()).padStart(2, "0");
+  const hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  const sec = withSec ? (":" + String(d.getSeconds()).padStart(2, "0")) : "";
+  return (d.getMonth() + 1) + "/" + d.getDate() + " " + hm + sec;
 }
 
 function loadApiKey() {
@@ -299,8 +299,61 @@ function resolveMeta(id) {
 
 function mapLinkHtml(meta) {
   if (!meta.lat || !meta.lng) return "";
-  const url = "./?lat=" + encodeURIComponent(meta.lat) + "&lng=" + encodeURIComponent(meta.lng) + "&lv=3";
-  return '<a href="' + url + '" target="_blank" rel="noopener" class="adm-btn ghost" style="text-decoration:none;">지도 앱</a>';
+  return '<button type="button" class="adm-btn ghost" data-act="preview-map" data-id="' + escapeHtml(meta.lat + "," + meta.lng) + '" data-lat="' + escapeHtml(meta.lat) + '" data-lng="' + escapeHtml(meta.lng) + '" data-name="' + escapeHtml(meta.name || "") + '" data-sub="' + escapeHtml(meta.sub || meta.region || "") + '">지도 앱</button>';
+}
+
+function toggleInlineMiniMap(btn) {
+  const itemEl = btn.closest(".adm-item");
+  if (!itemEl) return;
+  const existing = itemEl.querySelector(".adm-mini-map-wrap");
+  if (existing) {
+    existing.remove();
+    btn.textContent = "지도 앱";
+    return;
+  }
+  tabContent.querySelectorAll(".adm-mini-map-wrap").forEach(el => el.remove());
+  tabContent.querySelectorAll('[data-act="preview-map"]').forEach(b => { b.textContent = "지도 앱"; });
+
+  const lat = Number(btn.dataset.lat);
+  const lng = Number(btn.dataset.lng);
+  const name = btn.dataset.name || "신호등";
+  const sub = btn.dataset.sub || "";
+  if (Number.isNaN(lat) || Number.isNaN(lng)) return;
+
+  btn.textContent = "지도 닫기";
+  const fullUrl = "./?lat=" + encodeURIComponent(lat) + "&lng=" + encodeURIComponent(lng) + "&lv=3";
+  const wrap = document.createElement("div");
+  wrap.className = "adm-mini-map-wrap";
+  const mapDomId = "miniMap_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+  wrap.innerHTML =
+    '<div class="adm-mini-map-head">' +
+      '<div><strong>' + escapeHtml(name) + '</strong>' + (sub ? ' · ' + escapeHtml(sub) : '') + ' · <code>' + lat.toFixed(5) + ', ' + lng.toFixed(5) + '</code></div>' +
+      '<div style="display:flex;gap:6px;">' +
+        '<a href="' + fullUrl + '" target="_blank" rel="noopener" class="adm-btn ghost" style="padding:4px 8px;font-size:11px;text-decoration:none;">전체 지도 ↗</a>' +
+        '<button type="button" class="adm-btn ghost" data-act="close-mini-map" data-id="close" style="padding:4px 8px;font-size:11px;">닫기</button>' +
+      '</div>' +
+    '</div>' +
+    '<div id="' + mapDomId + '" class="adm-mini-map-canvas"></div>';
+  itemEl.appendChild(wrap);
+
+  if (window.kakao && window.kakao.maps) {
+    window.kakao.maps.load(() => {
+      const container = document.getElementById(mapDomId);
+      if (!container) return;
+      const pos = new window.kakao.maps.LatLng(lat, lng);
+      const map = new window.kakao.maps.Map(container, { center: pos, level: 3 });
+      new window.kakao.maps.Marker({ position: pos, map });
+      new window.kakao.maps.CustomOverlay({
+        position: pos,
+        yAnchor: 2.3,
+        content: '<div class="adm-mini-pin">' + escapeHtml(name) + '</div>',
+        map,
+      });
+    });
+  } else {
+    const container = document.getElementById(mapDomId);
+    if (container) container.innerHTML = '<div class="adm-empty" style="padding:24px;">카카오 지도를 불러오지 못했습니다.</div>';
+  }
 }
 
 function armOrConfirm(key, fn) {
@@ -1109,9 +1162,17 @@ function actionLabel(a) {
 
 function actionDetail(r) {
   const n = r.next;
+  const p = r.prev;
   if (!n) return "";
-  if (r.action === "anchor") return n.phase === "green" ? "지금 초록불 기록" : (n.phase === "red" ? "지금 빨강불 기록" : "");
-  if (r.action === "cfg" && n.red && n.green) return "빨강 " + n.red + "초 / 초록 " + n.green + "초";
+  if (r.action === "anchor") {
+    const cur = n.phase === "green" ? "초록불" : (n.phase === "red" ? "빨강불" : "");
+    const prevStr = p && p.phase ? ((p.phase === "green" ? "초록" : "빨강") + " → ") : "";
+    return prevStr + "지금 " + cur + " 기록";
+  }
+  if (r.action === "cfg" && n.red && n.green) {
+    const prevStr = p && p.red && p.green ? (p.red + "/" + p.green + "초 → ") : "";
+    return prevStr + "빨강 " + n.red + "초 / 초록 " + n.green + "초";
+  }
   if (r.action === "feedback") return n.vote === "ok" ? "맞아요" : "틀려요";
   if (r.action === "missing_report") return "누적 " + (n.count || 1) + "건";
   if (r.action === "custom") return n.name || "";
@@ -1252,13 +1313,18 @@ function renderUsersTab() {
       .sort((a, b) => (b.online - a.online) || ((b.lastSeen || 0) - (a.lastSeen || 0)));
 
     if (!rows.length) {
-      tabContent.innerHTML = '<div class="adm-empty">조건에 맞는 접속자가 없습니다. (사용자가 메인 지도에 접속하면 실시간으로 표시됩니다)</div>';
+      tabContent.innerHTML =
+        '<div class="adm-empty">' +
+          '표시할 접속자가 아직 없습니다.<br>' +
+          '<span style="font-size:11.5px;color:var(--text-dim);">1) 상단 <b>규칙/UID</b>에서 최신 규칙(<code>visitors</code> 포함)을 복사해 Firebase Console에 게시했는지 확인해 주세요.<br>2) 그다음 메인 지도(<code>/signal/</code>)를 한 번 새로고침하면 내 기기부터 바로 표시됩니다.</span>' +
+        '</div>';
       return;
     }
 
     tabContent.innerHTML = rows.slice(0, 200).map(v => {
       const alias = getUserAlias(v.deviceId);
       const toneCls = v.blocked ? "is-blocked" : v.online ? "is-online" : "";
+      const rawV = fbState.visitors?.[v.deviceId] || {};
       return (
         '<div class="adm-item ' + toneCls + '">' +
           '<div class="adm-item-main">' +
@@ -1279,9 +1345,10 @@ function renderUsersTab() {
               (v.actions > 0 ? '<span class="adm-meta-chip" style="color:var(--yellow);">수정·제보 ' + v.actions + '건</span>' : '<span class="adm-meta-chip">단순 조회</span>') +
               (v.created > 0 ? '<span class="adm-meta-chip" style="color:var(--green);">등록 ' + v.created + '곳</span>' : '') +
             '</div>' +
-            '<div class="adm-item-sub">마지막 접속: ' + fmtDate(v.lastSeen) + ' (' + fmtAgeSec(v.lastSeen) + ') · 최초 접속: ' + fmtDate(v.firstSeen) + '</div>' +
+            '<div class="adm-item-sub">마지막 접속: ' + fmtDate(v.lastSeen, true) + ' (' + fmtAgeSec(v.lastSeen) + ') · 최초 접속: ' + fmtDate(v.firstSeen, true) + '</div>' +
           '</div>' +
           '<div class="adm-item-actions">' +
+            '<button type="button" class="adm-btn ghost" data-act="toggle-visitor-detail" data-id="' + escapeHtml(v.deviceId) + '">상세 정보</button>' +
             (v.actions > 0
               ? '<button type="button" class="adm-btn" data-act="filter-user" data-id="' + escapeHtml(v.deviceId) + '">활동 이력</button>'
               : '') +
@@ -1294,6 +1361,15 @@ function renderUsersTab() {
                   ? '<button type="button" class="adm-btn danger" data-act="block-ip" data-id="' + escapeHtml(v.ip) + '">IP 차단</button>'
                   : '<button type="button" class="adm-btn" data-act="unblock-ip" data-id="' + escapeHtml(v.ipKey) + '">IP 차단 해제</button>')
               : '') +
+          '</div>' +
+          '<div class="adm-detail-box" data-detail-for="vis:' + escapeHtml(v.deviceId) + '" hidden>' +
+            '<div class="adm-detail-grid">' +
+              '<div class="adm-detail-kv"><b>기기 ID</b>' + escapeHtml(v.deviceId) + '</div>' +
+              '<div class="adm-detail-kv"><b>IP 주소</b>' + escapeHtml(v.ip || "미확인") + '</div>' +
+              '<div class="adm-detail-kv"><b>화면 / 언어</b>' + escapeHtml((v.screen || "—") + " / " + (rawV.lang || "—")) + '</div>' +
+              '<div class="adm-detail-kv"><b>마지막 본 신호</b>' + escapeHtml((v.lastTarget || "—") + (rawV.lastTargetId ? " (" + rawV.lastTargetId + ")" : "")) + '</div>' +
+            '</div>' +
+            (rawV.ua ? '<div class="adm-detail-kv"><b>User-Agent</b>' + escapeHtml(rawV.ua) + '</div>' : '') +
           '</div>' +
         '</div>'
       );
@@ -1451,6 +1527,8 @@ function renderUsersTab() {
     const alias = getUserAlias(r.deviceId);
     const devBlocked = !!blockedDevs[r.deviceId];
     const detail = actionDetail(r);
+    const prevJson = r.prev != null ? JSON.stringify(r.prev, null, 2) : "없음";
+    const nextJson = r.next != null ? JSON.stringify(r.next, null, 2) : "없음";
     return (
       '<div class="adm-item">' +
         '<div class="adm-item-main">' +
@@ -1461,12 +1539,15 @@ function renderUsersTab() {
             (alias ? '<span class="adm-badge warn">' + escapeHtml(alias) + '</span>' : '') +
             '<span class="adm-badge">' + escapeHtml(r.deviceLabel || "기기") + '</span>' +
             (r.ip ? '<span class="adm-badge">IP ' + escapeHtml(r.ip) + '</span>' : '') +
+            (r.screen ? '<span class="adm-badge">' + escapeHtml(r.screen) + '</span>' : '') +
+            (r.mode ? '<span class="adm-badge">' + (r.mode === "car" ? "차량" : "보행") + '</span>' : '') +
             (devBlocked ? '<span class="adm-badge danger">차단됨</span>' : '') +
           '</div>' +
-          '<div class="adm-item-sub">기기ID: ' + escapeHtml(r.deviceId || "—") + ' · ' + fmtDate(r.at) + ' (' + fmtAgeSec(r.at) + ')</div>' +
+          '<div class="adm-item-sub">기기ID: ' + escapeHtml(r.deviceId || "—") + ' · 대상ID: ' + escapeHtml(r.id || "—") + ' · ' + fmtDate(r.at, true) + ' (' + fmtAgeSec(r.at) + ')</div>' +
         '</div>' +
         '<div class="adm-item-actions">' +
           mapLinkHtml(r.meta) +
+          '<button type="button" class="adm-btn ghost" data-act="toggle-log-detail" data-id="' + escapeHtml(r.logId) + '">상세 로그</button>' +
           (r.deviceId && !selectedUserFilter
             ? '<button type="button" class="adm-btn" data-act="filter-user" data-id="' + escapeHtml(r.deviceId) + '">이 사용자만</button>'
             : '') +
@@ -1477,6 +1558,19 @@ function renderUsersTab() {
           (!devBlocked && r.deviceId
             ? '<button type="button" class="adm-btn danger" data-act="block-dev" data-id="' + escapeHtml(r.deviceId + "|" + (r.deviceLabel || "") + "|" + (r.ip || "")) + '">기기 차단</button>'
             : '') +
+        '</div>' +
+        '<div class="adm-detail-box" data-detail-for="log:' + escapeHtml(r.logId) + '" hidden>' +
+          '<div class="adm-detail-grid">' +
+            '<div class="adm-detail-kv"><b>로그 ID</b>' + escapeHtml(r.logId) + '</div>' +
+            '<div class="adm-detail-kv"><b>정확한 시각</b>' + escapeHtml(new Date(r.at || 0).toLocaleString("ko-KR")) + '</div>' +
+            '<div class="adm-detail-kv"><b>기기 / IP</b>' + escapeHtml((r.deviceLabel || "—") + " / " + (r.ip || "미확인")) + '</div>' +
+            '<div class="adm-detail-kv"><b>화면 / 모드</b>' + escapeHtml((r.screen || "—") + " / " + (r.mode || "—")) + '</div>' +
+          '</div>' +
+          (r.ua ? '<div class="adm-detail-kv"><b>User-Agent</b>' + escapeHtml(r.ua) + '</div>' : '') +
+          '<div class="adm-detail-grid">' +
+            '<div><b style="font-size:10.5px;color:var(--text-dim);">변경 전 (prev)</b><pre class="adm-detail-pre">' + escapeHtml(prevJson) + '</pre></div>' +
+            '<div><b style="font-size:10.5px;color:var(--text-dim);">변경 후 (next)</b><pre class="adm-detail-pre">' + escapeHtml(nextJson) + '</pre></div>' +
+          '</div>' +
         '</div>' +
       '</div>'
     );
@@ -1569,7 +1663,30 @@ tabContent.addEventListener("click", async (e) => {
   if (!id) return;
 
   try {
-    if (act === "hide") {
+    if (act === "preview-map") {
+      toggleInlineMiniMap(btn);
+      return;
+    } else if (act === "close-mini-map") {
+      const itemEl = btn.closest(".adm-item");
+      itemEl?.querySelector(".adm-mini-map-wrap")?.remove();
+      const mapBtn = itemEl?.querySelector('[data-act="preview-map"]');
+      if (mapBtn) mapBtn.textContent = "지도 앱";
+      return;
+    } else if (act === "toggle-visitor-detail") {
+      const box = btn.closest(".adm-item")?.querySelector('[data-detail-for="vis:' + CSS.escape(id) + '"]');
+      if (box) {
+        box.hidden = !box.hidden;
+        btn.textContent = box.hidden ? "상세 정보" : "접기";
+      }
+      return;
+    } else if (act === "toggle-log-detail") {
+      const box = btn.closest(".adm-item")?.querySelector('[data-detail-for="log:' + CSS.escape(id) + '"]');
+      if (box) {
+        box.hidden = !box.hidden;
+        btn.textContent = box.hidden ? "상세 로그" : "접기";
+      }
+      return;
+    } else if (act === "hide") {
       await adminWrite("admin_hidden/" + encodeURIComponent(id), "PUT", true);
       if (!fbState.admin_hidden) fbState.admin_hidden = {};
       fbState.admin_hidden[id] = true;

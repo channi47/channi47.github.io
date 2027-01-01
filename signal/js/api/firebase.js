@@ -83,13 +83,18 @@ function recordVisitorPresence(incrementVisit = false) {
     visits = Math.max(1, curVisits || 1);
   } catch {}
 
+  const ua = typeof navigator !== "undefined" ? String(navigator.userAgent || "").slice(0, 160) : "";
+  const lang = typeof navigator !== "undefined" ? (navigator.language || null) : null;
   const entry = {
     id: who.deviceId,
     deviceLabel: who.deviceLabel,
     ip: who.ip || null,
     screen: window.innerWidth + "x" + window.innerHeight,
+    lang,
+    ua: ua || null,
     mode: store.signalMode || "ped",
     lastTarget: store.selected?.name || null,
+    lastTargetId: store.selected?.id ? String(store.selected.id) : null,
     firstSeen,
     lastSeen: now,
     visits,
@@ -117,12 +122,17 @@ function recordAuditLog(action, targetId, prevVal, nextVal) {
   const who = getClientIdentity();
   const at = Date.now();
   const logId = at + "_" + Math.random().toString(36).slice(2, 7);
+  const screen = typeof window !== "undefined" ? (window.innerWidth + "x" + window.innerHeight) : null;
+  const ua = typeof navigator !== "undefined" ? String(navigator.userAgent || "").slice(0, 160) : null;
   const entry = {
     id: String(targetId),
     action,
     deviceId: who.deviceId,
     deviceLabel: who.deviceLabel,
     ip: who.ip || null,
+    screen,
+    ua,
+    mode: store.signalMode || "ped",
     prev: prevVal ?? null,
     next: nextVal ?? null,
     at,
