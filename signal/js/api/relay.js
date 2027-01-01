@@ -30,6 +30,7 @@ const inFlight = {
 
 let ulsanPollTimer = null;
 const seoulAutoRetryAt = {};
+let seoulRateLimitedUntil = 0;
 
 // ===== Static Intersection / Crosswalk Datasets =====
 
@@ -169,12 +170,26 @@ export async function fetchSeoulLive(id, { force = false } = {}) {
     }
   }
 
+  if (Date.now() < seoulRateLimitedUntil) {
+    store.emit("seoul:error", { id: sid, status: 429, throttled: true });
+    return null;
+  }
+
   if (inFlight.seoulLive.has(sid)) return inFlight.seoulLive.get(sid);
 
   const req = (async () => {
     try {
       const r = await fetch(SIGNAL_RELAY + "/seoul?itstId=" + encodeURIComponent(sid));
-      if (!r.ok) throw new Error("HTTP " + r.status);
+      if (!r.ok) {
+        const errBody = await r.json().catch(() => null);
+        const upstreamStatus = errBody?.status || r.status;
+        if (upstreamStatus === 429) {
+          seoulRateLimitedUntil = Date.now() + 60 * 1000;
+        }
+        const err = new Error("HTTP " + upstreamStatus);
+        err.status = upstreamStatus;
+        throw err;
+      }
       store.recordSeoulApiCall();
       const arr = await r.json();
       const item = Array.isArray(arr) && arr.length ? arr[0] : null;
@@ -207,7 +222,7 @@ export async function fetchSeoulLive(id, { force = false } = {}) {
       store.emit("seoul:updated", { id: sid, item });
       return store.seoulLive[sid];
     } catch (err) {
-      store.emit("seoul:error", { id: sid, err });
+      store.emit("seoul:error", { id: sid, err, status: err?.status || null });
       return null;
     } finally {
       inFlight.seoulLive.delete(sid);
@@ -231,6 +246,7 @@ export async function activateSeoulRegion() {
  */
 export function checkSeoulZeroRefresh(visibleIds, now = Date.now()) {
   if (!store.activeRegions.seoul || document.hidden) return;
+  if (now < seoulRateLimitedUntil) return;
   let budget = 2;
   const checkSet = new Set(visibleIds);
   if (store.selected && store.selected.region === "seoul") {

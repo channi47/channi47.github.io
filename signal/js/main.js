@@ -389,7 +389,16 @@ function boot() {
     syncViewport({ fromTick: true });
     updateContextDock();
   });
+  let lastSeoulErrToastAt = 0;
   store.on("seoul:updated", () => syncViewport({ fromTick: true }));
+  store.on("seoul:error", ({ status } = {}) => {
+    const now = Date.now();
+    if (now - lastSeoulErrToastAt < 15000) return;
+    lastSeoulErrToastAt = now;
+    if (status === 429) {
+      showToast("서울 실시간 API 호출 한도에 도달해 저장된 학습 신호만 표시돼요");
+    }
+  });
   store.on("ulsan:updated", () => syncViewport({ fromTick: true }));
   store.on("regions:changed", updateContextDock);
   store.on("mode:changed", ({ autoReason }) => {
