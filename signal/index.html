@@ -2280,7 +2280,7 @@
       }
     }
     async function pollUlsanLive() {
-      if (!ulsanActive) return;
+      if (!ulsanActive || document.hidden) return;
       try {
         const r = await fetch(SIGNAL_RELAY + "/live?stdgCd=3100000000");
         const j = await r.json();
@@ -2327,8 +2327,8 @@
         setSignalMode("car", true);
         loadUlsanMapOnce().then(() => { renderUlsanOverlays(); pollUlsanLive(); });
         clearInterval(ulsanPollTimer);
-        ulsanPollTimer = setInterval(pollUlsanLive, 10000);
-        showToast("울산 실시간 차량 신호 399곳 연결됨 (10초 갱신)");
+        ulsanPollTimer = setInterval(pollUlsanLive, 20000);
+        showToast("울산 실시간 차량 신호 399곳 연결됨 (20초 갱신)");
       } else {
         setSignalMode("ped", true);
         clearInterval(ulsanPollTimer);
@@ -2336,6 +2336,9 @@
         renderUlsanOverlays();
       }
     }
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && ulsanActive) pollUlsanLive();
+    });
     document.getElementById("btnRegionToggle").addEventListener("click", () => {
       if (!ulsanActive) {
         map.setCenter(new kakao.maps.LatLng(ULSAN_CENTER.lat, ULSAN_CENTER.lng));
