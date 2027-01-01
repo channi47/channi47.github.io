@@ -452,6 +452,7 @@
     <button id="btnCalFilter" class="bottom-btn" type="button">보정됨만</button>
     <button id="btnInterFilter" class="bottom-btn" type="button">교차로만</button>
     <button id="btnRegionToggle" class="bottom-btn" type="button">울산 실시간</button>
+    <button id="btnSeoulToggle" class="bottom-btn" type="button">서울 실시간</button>
     <button id="btnOpenAdd" class="bottom-btn accent" type="button">+ 추가</button>
     <button id="btnResetHidden" class="bottom-btn" type="button" style="display:none;">복원</button>
   </div>
@@ -2339,8 +2340,198 @@
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && ulsanActive) pollUlsanLive();
     });
+    let seoulActive = false;
+    let seoulMap = [];
+    let seoulOverlays = {};
+    let seoulLive = {}; // id -> { item, fetchedAt }
+    let selectedSeoulId = null;
+    let seoulPollTimer = null;
+    const SEOUL_CENTER = { lat: 37.556879, lng: 126.909397 }; // 망원역 (20386)
+
+    function isInSeoul(lat, lng) {
+      return lat >= 37.41 && lat <= 37.71 && lng >= 126.76 && lng <= 127.19;
+    }
+    async function loadSeoulMapOnce() {
+      if (seoulMap.length) return seoulMap;
+      const r = await fetch("seoul_intersections.json?v=0e46e9f", { cache: "no-store" });
+      seoulMap = await r.json();
+      return seoulMap;
+    }
+    function seoulRemainingSec(rawCs, fetchedAt) {
+      if (rawCs == null || Number.isNaN(Number(rawCs))) return null;
+      const base = Number(rawCs) / 10; // T-Data 10381실측: 1초당 10 감소 (1/10초 단위)
+      const elapsed = Math.max(0, (Date.now() - fetchedAt) / 1000);
+      return Math.max(0, Math.round(base - elapsed));
+    }
+    function clearSeoulOverlays() {
+      Object.values(seoulOverlays).forEach(o => o.ov.setMap(null));
+      seoulOverlays = {};
+    }
+    function renderSeoulOverlays() {
+      if (!map || !seoulActive || !seoulMap.length) { clearSeoulOverlays(); return; }
+      const b = map.getBounds();
+      const sw = b.getSouthWest(), ne = b.getNorthEast();
+      const lv = map.getLevel();
+      const maxShown = lv <= 4 ? 100 : (lv === 5 ? 160 : 400);
+      let shown = 0;
+      const clusterPts = [];
+      const activeIds = {};
+      for (const ix of seoulMap) {
+        const inView = ix.lat >= sw.getLat() && ix.lat <= ne.getLat() && ix.lng >= sw.getLng() && ix.lng <= ne.getLng();
+        if (!inView) continue;
+        if (lv >= 6) { clusterPts.push({ lat: ix.lat, lng: ix.lng }); continue; }
+        if (shown >= maxShown) continue;
+        shown++;
+        activeIds[ix.id] = true;
+        const live = seoulLive[ix.id];
+        if (!seoulOverlays[ix.id]) {
+          const el = document.createElement("button");
+          el.type = "button";
+          el.style.cssText = "display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:999px;background:rgba(15,19,24,0.92);border:1.5px solid #2be36d;color:#f8fafc;font-size:10.5px;font-weight:800;font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.45);";
+          el.addEventListener("click", (e) => { e.stopPropagation(); openSeoulSheet(ix.id); });
+          const ov = new kakao.maps.CustomOverlay({
+            position: new kakao.maps.LatLng(ix.lat, ix.lng),
+            content: el, yAnchor: 0.5, xAnchor: 0.5, zIndex: 19
+          });
+          seoulOverlays[ix.id] = { ov, el, ix };
+        }
+        const entry = seoulOverlays[ix.id];
+        if (lv === 5) {
+          entry.el.style.width = "10px"; entry.el.style.height = "10px"; entry.el.style.padding = "0";
+          entry.el.style.borderColor = "#0f1318"; entry.el.style.background = live ? "#2be36d" : "#38bdf8";
+          entry.el.textContent = "";
+        } else {
+          entry.el.style.width = ""; entry.el.style.height = ""; entry.el.style.padding = "3px 7px";
+          entry.el.style.background = "rgba(15,19,24,0.92)";
+          entry.el.style.borderColor = live ? "#2be36d" : "#475569";
+          entry.el.textContent = live ? ("● " + (ix.name || ix.id)) : (ix.name || ix.id);
+        }
+        entry.ov.setMap(map);
+      }
+      for (const id of Object.keys(seoulOverlays)) {
+        if (!activeIds[id]) seoulOverlays[id].ov.setMap(null);
+      }
+      if (lv >= 6) {
+        clearSeoulOverlays();
+        renderClusters(clusterPts, false);
+      } else {
+        clearClusterOverlays();
+      }
+    }
+    async function fetchSeoulLive(id) {
+      if (!id || document.hidden) return;
+      try {
+        const r = await fetch(SIGNAL_RELAY + "/seoul?itstId=" + encodeURIComponent(id));
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const arr = await r.json();
+        const item = Array.isArray(arr) && arr.length ? arr[0] : null;
+        seoulLive[id] = { item, fetchedAt: Date.now() };
+        renderSeoulOverlays();
+        if (selectedSeoulId === id) renderSeoulSheetDirs(id);
+      } catch (err) {
+        const box = document.getElementById("lsDirs");
+        if (selectedSeoulId === id && box) {
+          box.innerHTML = '<div style="color:#ff4d42;font-size:13px;text-align:center;padding:12px 0;">서울 실시간 응답을 불러오지 못했어요.</div>';
+        }
+      }
+    }
+    function openSeoulSheet(id) {
+      const ix = seoulMap.find(x => x.id === id);
+      if (!ix) return;
+      selectedLiveId = null;
+      selectedSeoulId = id;
+      document.getElementById("lsName").textContent = ix.name || ("교차로 " + id);
+      const tb = document.getElementById("lsTypeBadge");
+      if (tb) { tb.textContent = "보행+차량"; tb.style.background = "rgba(43,227,109,0.16)"; tb.style.color = "#2be36d"; }
+      document.getElementById("lsMeta").textContent = "서울특별시 · T-Data 10381 실시간 (20초 갱신)";
+      document.getElementById("liveSheet").classList.add("open");
+      fetchSeoulLive(id);
+      clearInterval(seoulPollTimer);
+      seoulPollTimer = setInterval(() => { if (selectedSeoulId === id) fetchSeoulLive(id); }, 20000);
+    }
+    function renderSeoulSheetDirs(id) {
+      if (selectedSeoulId !== id) return;
+      const box = document.getElementById("lsDirs");
+      const rec = seoulLive[id];
+      if (!box) return;
+      if (!rec || !rec.item) {
+        box.innerHTML = '<div style="color:var(--text-dim);font-size:13px;text-align:center;padding:12px 0;">이 교차로는 현재 실시간 신호 데이터가 없어요.</div>';
+        return;
+      }
+      const item = rec.item;
+      let pedHtml = "", carHtml = "", pedCnt = 0, carCnt = 0;
+      for (const d of ULSAN_DIRS) {
+        const pStts = item[d.k + "PdsgStatNm"], pCs = item[d.k + "PdsgRmdrCs"];
+        if (pStts && pCs != null && Number(pCs) >= 0) {
+          const isG = String(pStts).toLowerCase().includes("allowed");
+          const sec = seoulRemainingSec(pCs, rec.fetchedAt);
+          pedCnt++;
+          pedHtml += '<div class="ls-dir"><div class="ls-dir-name">' + d.label + ' 횡단보도</div><div class="ls-dir-val ' + (isG ? "green" : "red") + '">' + (isG ? "초록 " : "빨강 ") + sec + 's</div></div>';
+        }
+        const sStts = item[d.k + "StsgStatNm"], sCs = item[d.k + "StsgRmdrCs"];
+        if (sStts && sCs != null && Number(sCs) >= 0) {
+          const isG = String(sStts).toLowerCase().includes("allowed");
+          const sec = seoulRemainingSec(sCs, rec.fetchedAt);
+          carCnt++;
+          carHtml += '<div class="ls-dir"><div class="ls-dir-name">' + d.label + ' 직진 ↑</div><div class="ls-dir-val ' + (isG ? "green" : "red") + '">' + (isG ? "초록 " : "빨강 ") + sec + 's</div></div>';
+        }
+        const lStts = item[d.k + "LtsgStatNm"], lCs = item[d.k + "LtsgRmdrCs"];
+        if (lStts && lCs != null && Number(lCs) >= 0) {
+          const isG = String(lStts).toLowerCase().includes("allowed");
+          const sec = seoulRemainingSec(lCs, rec.fetchedAt);
+          carCnt++;
+          carHtml += '<div class="ls-dir"><div class="ls-dir-name">' + d.label + ' 좌회전 ←</div><div class="ls-dir-val ' + (isG ? "green" : "red") + '">' + (isG ? "초록 " : "빨강 ") + sec + 's</div></div>';
+        }
+      }
+      box.innerHTML =
+        '<div style="grid-column:1/-1;font-size:11px;font-weight:800;color:#2be36d;margin-top:2px;">보행자 신호</div>' +
+        (pedCnt > 0 ? pedHtml : '<div style="grid-column:1/-1;color:var(--text-dim);font-size:12px;padding:4px 0 6px;">현재 제공되는 보행자 신호가 없어요.</div>') +
+        '<div style="grid-column:1/-1;font-size:11px;font-weight:800;color:#38bdf8;margin-top:8px;">차량 신호 (직진 ↑ · 좌회전 ←)</div>' +
+        (carCnt > 0 ? carHtml : '<div style="grid-column:1/-1;color:var(--text-dim);font-size:12px;padding:4px 0;">현재 제공되는 차량 신호가 없어요.</div>');
+    }
+    function setSeoulMode(on) {
+      const btn = document.getElementById("btnSeoulToggle");
+      if (on === seoulActive) return;
+      seoulActive = on;
+      if (btn) { btn.textContent = on ? "평촌으로" : "서울 실시간"; btn.classList.toggle("active", on); }
+      if (on) {
+        if (ulsanActive) setUlsanMode(false);
+        clearOverlays();
+        clearClusterOverlays();
+        loadSeoulMapOnce().then(() => {
+          renderSeoulOverlays();
+          openSeoulSheet("20386");
+        });
+        showToast("서울 교차로 2,758곳 불러옴 (누르면 실시간 조회)");
+      } else {
+        clearInterval(seoulPollTimer); seoulPollTimer = null;
+        selectedSeoulId = null;
+        clearSeoulOverlays();
+        clearClusterOverlays();
+        document.getElementById("liveSheet").classList.remove("open");
+        rebuildOverlays();
+      }
+    }
+    document.getElementById("btnSeoulToggle").addEventListener("click", () => {
+      if (!seoulActive) {
+        map.setCenter(new kakao.maps.LatLng(SEOUL_CENTER.lat, SEOUL_CENTER.lng));
+        map.setLevel(3);
+        setSeoulMode(true);
+      } else {
+        map.setCenter(new kakao.maps.LatLng(HOME.lat, HOME.lng));
+        map.setLevel(3);
+        setSeoulMode(false);
+      }
+    });
+    document.getElementById("lsClose").addEventListener("click", () => {
+      clearInterval(seoulPollTimer); seoulPollTimer = null;
+      selectedSeoulId = null;
+    });
+    setInterval(() => { if (selectedSeoulId) renderSeoulSheetDirs(selectedSeoulId); }, 1000);
+
     document.getElementById("btnRegionToggle").addEventListener("click", () => {
       if (!ulsanActive) {
+        if (seoulActive) setSeoulMode(false);
         map.setCenter(new kakao.maps.LatLng(ULSAN_CENTER.lat, ULSAN_CENTER.lng));
         map.setLevel(3);
         setUlsanMode(true);
@@ -2356,6 +2547,7 @@
       if (inU && !ulsanActive) setUlsanMode(true);
       else if (!inU && ulsanActive) setUlsanMode(false);
       if (ulsanActive) renderUlsanOverlays();
+      else if (seoulActive) renderSeoulOverlays();
       else rebuildOverlays();
     });
     setInterval(updateUlsanTicks, 1000);
