@@ -23,6 +23,7 @@ import {
   saveHiddenSet,
   submitMissingReport,
   submitSignalFeedback,
+  syncGroupFromLeader,
 } from "../api/firebase.js";
 import { fetchSeoulLive, getSeoulError, pollUlsanLive } from "../api/relay.js";
 import { buildShareUrl } from "../map/kakao-map.js";
@@ -1206,13 +1207,15 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
     if (!nearby.length) {
       groupListEl.innerHTML = '<div class="search-empty-hint">근처에 같이 묶을 다른 신호등이 없어요.</div>';
     } else {
-      groupListEl.innerHTML = nearby.map(x =>
-        '<label class="group-option">' +
-          '<input type="checkbox" value="' + escapeHtml(x.cw.id) + '"' + (curMembers.has(x.cw.id) ? " checked" : "") + '>' +
-          '<span class="go-name">' + escapeHtml(x.cw.name) + '</span>' +
-          '<span class="go-dist">' + Math.round(x.d) + 'm</span>' +
-        '</label>'
-      ).join("");
+      groupListEl.innerHTML =
+        '<div style="font-size:12px;color:var(--sky);font-weight:700;margin-bottom:8px;">기준 신호등: ' + escapeHtml(curCw.name) + '</div>' +
+        nearby.map(x =>
+          '<label class="group-option">' +
+            '<input type="checkbox" value="' + escapeHtml(x.cw.id) + '"' + (curMembers.has(x.cw.id) ? " checked" : "") + '>' +
+            '<span class="go-name">' + escapeHtml(x.cw.name) + '</span>' +
+            '<span class="go-dist">' + Math.round(x.d) + 'm</span>' +
+          '</label>'
+        ).join("");
     }
     groupModal.classList.add("open");
   }
@@ -1233,12 +1236,9 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
     if (checkedIds.length >= 1) {
       const members = [selId, ...checkedIds];
       gmap["grp_" + Date.now()] = members;
-      const curCfg = loadCfg(selId);
-      const curAnchor = loadAnchor(selId);
       saveGroupsMap(gmap);
-      if (curCfg && curCfg.red >= 10 && curCfg.green >= 5) saveCfg(selId, curCfg.red, curCfg.green, curCfg.measured);
-      if (curAnchor) copyAnchorToMembers(curAnchor, members);
-      showToast("" + members.length + "곳을 하나로 묶었어요!");
+      syncGroupFromLeader(selId, members);
+      showToast(members.length + "곳을 [" + store.selected.name + "] 기준으로 묶었어요!");
     } else {
       saveGroupsMap(gmap);
       showToast("신호등 묶기를 해제했어요");

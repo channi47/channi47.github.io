@@ -312,7 +312,8 @@ function renderAnyangViewport(map, sw, ne, lv, now) {
     const soon = hasTimer && st.remaining <= 5;
     const isDot = lv === 5 && !hasTimer;
     const isCarCustom = cwMode === "car";
-    const stateKey = [lv, cwMode, phase, hasTimer ? fmtMMSS(st.remaining) : "", isSel ? 1 : 0, soon ? 1 : 0].join("|");
+    const posKey = p.lat.toFixed(6) + "," + p.lng.toFixed(6) + "," + (p.p1 ? p.p1.lat.toFixed(6) + "," + p.p1.lng.toFixed(6) : "");
+    const stateKey = [lv, cwMode, phase, hasTimer ? fmtMMSS(st.remaining) : "", isSel ? 1 : 0, soon ? 1 : 0, posKey].join("|");
 
     let o = anyangOverlays[cw.id];
     if (!o || o.isDot !== isDot || o.hasTimer !== hasTimer || o.isCarCustom !== isCarCustom) {
@@ -371,12 +372,21 @@ function renderAnyangViewport(map, sw, ne, lv, now) {
         zIndex: isSel ? 24 : (hasTimer ? 16 : 8),
       });
       pin.setMap(map);
-      o = { pin, el: wrap, zebraBg, zebraDash, isDot, hasTimer, isCarCustom, lastKey: "" };
+      o = { pin, el: wrap, zebraBg, zebraDash, isDot, hasTimer, isCarCustom, lastKey: "", lastPosKey: posKey };
       anyangOverlays[cw.id] = o;
     }
 
     if (o.lastKey !== stateKey) {
       o.lastKey = stateKey;
+      if (o.lastPosKey !== posKey) {
+        o.lastPosKey = posKey;
+        o.pin.setPosition(new kakao.maps.LatLng(p.lat, p.lng));
+        if (o.zebraBg && o.zebraDash) {
+          const path = anyangZebraPath(cw);
+          o.zebraBg.setPath(path);
+          o.zebraDash.setPath(path);
+        }
+      }
       o.el.className = "cw-hit" + (isSel ? " selected" : "");
       if (isDot) {
         const col = PHASE_COLORS[phase].main;

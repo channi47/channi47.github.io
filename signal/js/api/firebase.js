@@ -268,6 +268,42 @@ export function copyAnchorToMembers(anchor, members) {
   store.emit("anyang:changed");
 }
 
+export function syncGroupFromLeader(leaderId, members) {
+  if (isCurrentUserBlocked() || !leaderId || !Array.isArray(members) || !members.length) return;
+  const now = Date.now();
+  const curSlot = getTodSlot(now);
+  const leaderTod = loadTodForId(leaderId)[curSlot] || null;
+  const baseCfg = loadCfg(leaderId);
+  const baseAnchor = loadAnchor(leaderId);
+
+  const effCfg = (leaderTod && leaderTod.red >= 10 && leaderTod.green >= 5)
+    ? { red: leaderTod.red, green: leaderTod.green, measured: leaderTod.measured !== false }
+    : (baseCfg && baseCfg.red >= 10 && baseCfg.green >= 5 ? baseCfg : null);
+
+  const effAnchor = (leaderTod && typeof leaderTod.ts === "number" && leaderTod.phase)
+    ? { phase: leaderTod.phase, ts: leaderTod.ts }
+    : (baseAnchor && typeof baseAnchor.ts === "number" ? baseAnchor : null);
+
+  if (!fbState.cfgs) fbState.cfgs = {};
+  if (!fbState.anchors) fbState.anchors = {};
+
+  members.forEach(mid => {
+    if (effCfg) {
+      try { localStorage.setItem(cfgKey(mid), JSON.stringify(effCfg)); } catch {}
+      fbState.cfgs[mid] = effCfg;
+      fbPut("cfgs/" + encodeURIComponent(mid), effCfg);
+      saveTodSlot(mid, curSlot, effCfg);
+    }
+    if (effAnchor) {
+      try { localStorage.setItem(anchorKey(mid), JSON.stringify(effAnchor)); } catch {}
+      fbState.anchors[mid] = effAnchor;
+      fbPut("anchors/" + encodeURIComponent(mid), effAnchor);
+      saveTodSlot(mid, curSlot, { phase: effAnchor.phase, ts: effAnchor.ts });
+    }
+  });
+  store.emit("anyang:changed");
+}
+
 export function resetSignal(id) {
   if (isCurrentUserBlocked()) return 0;
   const members = getGroupMembers(id);
