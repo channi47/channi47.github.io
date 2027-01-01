@@ -2394,34 +2394,81 @@
           seoulOverlays[ix.id] = { ov, el, ix };
         }
         const entry = seoulOverlays[ix.id];
+        const isPedMode = signalMode === "ped";
+        const DIR_ANGLES = { nt: 0, ne: 45, et: 90, se: 135, st: 180, sw: 225, wt: 270, nw: 315 };
         let dotColor = "#64748b";
         let secLabel = "";
+        let carHtml = "";
         if (live && live.item) {
           const item = live.item;
-          const keys = signalMode === "ped" ? ["Pdsg"] : ["Stsg", "Ltsg"];
-          for (const d of ULSAN_DIRS) {
-            for (const k of keys) {
-              const st = item[d.k + k + "StatNm"], cs = item[d.k + k + "RmdrCs"];
-              if (st) {
-                const isG = String(st).toLowerCase().includes("allowed");
-                const sec = seoulRemainingSec(cs, live.fetchedAt);
-                if (dotColor === "#64748b" || isG) {
-                  dotColor = isG ? "#16b857" : "#e03b31";
-                  if (sec !== null) secLabel = " " + sec + "s";
-                }
+          if (isPedMode) {
+            for (const d of ULSAN_DIRS) {
+              const st = item[d.k + "PdsgStatNm"], cs = item[d.k + "PdsgRmdrCs"];
+              if (!st) continue;
+              const isG = String(st).toLowerCase().includes("allowed");
+              const sec = seoulRemainingSec(cs, live.fetchedAt);
+              if (dotColor === "#64748b" || isG) {
+                dotColor = isG ? "#16b857" : "#e03b31";
+                secLabel = sec !== null ? (sec + "s") : "●";
               }
             }
+          } else {
+            const parts = [];
+            for (const d of ULSAN_DIRS) {
+              const deg = ((DIR_ANGLES[d.k] || 0) + 180) % 360;
+              const sSt = item[d.k + "StsgStatNm"], sCs = item[d.k + "StsgRmdrCs"];
+              if (sSt) {
+                const isG = String(sSt).toLowerCase().includes("allowed");
+                const sec = seoulRemainingSec(sCs, live.fetchedAt);
+                const c = isG ? "#2be36d" : "#ff5a52";
+                if (dotColor === "#64748b" || isG) dotColor = isG ? "#16b857" : "#e03b31";
+                parts.push('<span style="display:inline-flex;align-items:center;gap:2px;color:' + c + ';">' + arrowSvg("straight", deg, c) + (sec !== null ? sec : "") + '</span>');
+              }
+              const lSt = item[d.k + "LtsgStatNm"], lCs = item[d.k + "LtsgRmdrCs"];
+              if (lSt) {
+                const isG = String(lSt).toLowerCase().includes("allowed");
+                const sec = seoulRemainingSec(lCs, live.fetchedAt);
+                const c = isG ? "#2be36d" : "#ff5a52";
+                if (dotColor === "#64748b" || isG) dotColor = isG ? "#16b857" : "#e03b31";
+                parts.push('<span style="display:inline-flex;align-items:center;gap:2px;color:' + c + ';">' + arrowSvg("left", deg, c) + (sec !== null ? sec : "") + '</span>');
+              }
+            }
+            if (parts.length) carHtml = parts.slice(0, 4).join('<span style="opacity:.4;margin:0 2px;">·</span>');
           }
         }
         if (lv === 5) {
+          // 줌 레벨 5: 평촌=원형 점, 울산=사각 점
           entry.el.style.width = "10px"; entry.el.style.height = "10px"; entry.el.style.padding = "0";
+          entry.el.style.borderRadius = isPedMode ? "50%" : "3px";
           entry.el.style.borderColor = "#0f1318"; entry.el.style.background = dotColor;
-          entry.el.textContent = "";
+          entry.el.innerHTML = "";
+        } else if (isPedMode) {
+          // 평촌 보행자 UI 통일: 원형 신호등 배지
+          const hasLive = dotColor !== "#64748b";
+          entry.el.style.width = hasLive ? "auto" : "18px";
+          entry.el.style.height = hasLive ? "22px" : "18px";
+          entry.el.style.padding = hasLive ? "0 7px" : "0";
+          entry.el.style.borderRadius = "999px";
+          entry.el.style.background = hasLive ? dotColor : "rgba(100,116,139,0.85)";
+          entry.el.style.border = "2px solid #ffffff";
+          entry.el.style.color = "#ffffff";
+          entry.el.style.fontSize = "11px";
+          entry.el.style.justifyContent = "center";
+          entry.el.innerHTML = hasLive ? secLabel : "";
+          entry.el.title = ix.name || ix.id;
         } else {
-          entry.el.style.width = ""; entry.el.style.height = ""; entry.el.style.padding = "3px 8px";
+          // 울산 차량 UI 통일: 파란 테두리 사각 회전 화살표 배지
+          entry.el.style.width = "auto";
+          entry.el.style.height = "22px";
+          entry.el.style.padding = "0 6px";
+          entry.el.style.borderRadius = "6px";
           entry.el.style.background = "rgba(15,19,24,0.92)";
-          entry.el.style.borderColor = dotColor === "#64748b" ? "#475569" : dotColor;
-          entry.el.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:' + dotColor + ';display:inline-block;flex-shrink:0;"></span><span>' + (ix.name || ix.id) + secLabel + '</span>';
+          entry.el.style.border = "1.5px solid " + (carHtml ? "#38bdf8" : "#64748b");
+          entry.el.style.color = "#e2e8f0";
+          entry.el.style.fontSize = "10.5px";
+          entry.el.style.justifyContent = "center";
+          entry.el.innerHTML = carHtml || '<span style="display:inline-flex;align-items:center;gap:2px;color:#94a3b8;">' + arrowSvg("straight", 0, "#94a3b8") + '</span>';
+          entry.el.title = ix.name || ix.id;
         }
         if (!entry.ov.getMap()) entry.ov.setMap(map);
       }
