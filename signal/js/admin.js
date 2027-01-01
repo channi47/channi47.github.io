@@ -349,6 +349,7 @@ function renderFilterChips() {
       { k: "urgent", label: "긴급 (2건 이상)" },
       { k: "missing", label: "없음 제보만" },
       { k: "bad", label: "틀려요만" },
+      { k: "resolved", label: "해결됨" },
     ];
   } else if (activeTab === "users") {
     chips = [
@@ -406,7 +407,67 @@ function renderTab() {
   else renderManualTab();
 }
 
+async function resolveReportItem(id, reason) {
+  const m = fbState.missing_reports?.[id];
+  const f = fbState.feedback?.[id];
+  if (!m && !f) return;
+  const meta = resolveMeta(id);
+  const rec = {
+    id: String(id),
+    name: meta.name || String(id),
+    region: meta.region || "미상",
+    reason,
+    missingCount: Number(m?.count) || 0,
+    badCount: Number(f?.bad) || 0,
+    okCount: Number(f?.ok) || 0,
+    resolvedAt: Date.now(),
+  };
+  await Promise.all([
+    adminWrite("resolved_reports/" + encodeURIComponent(id), "PUT", rec),
+    m ? adminWrite("missing_reports/" + encodeURIComponent(id), "DELETE") : Promise.resolve(),
+    f ? adminWrite("feedback/" + encodeURIComponent(id), "DELETE") : Promise.resolve(),
+  ]);
+  if (!fbState.resolved_reports) fbState.resolved_reports = {};
+  fbState.resolved_reports[id] = rec;
+  if (fbState.missing_reports) delete fbState.missing_reports[id];
+  if (fbState.feedback) delete fbState.feedback[id];
+}
+
 function renderReportsTab() {
+  if (activeFilter === "resolved") {
+    const resolved = fbState.resolved_reports || {};
+    const rRows = Object.entries(resolved)
+      .filter(([, v]) => v && matchesQuery(v.id || "", { name: v.name, region: v.region, sub: "" }))
+      .sort((a, b) => (b[1].resolvedAt || 0) - (a[1].resolvedAt || 0));
+
+    if (!rRows.length) {
+      tabContent.innerHTML = '<div class="adm-empty">해결된 신고 내역이 아직 없습니다.</div>';
+      return;
+    }
+
+    tabContent.innerHTML = rRows.map(([id, r]) => (
+      '<div class="adm-item">' +
+        '<div class="adm-item-main">' +
+          '<div class="adm-item-title">' +
+            '<span class="adm-badge ok">해결됨</span>' +
+            '<span class="adm-badge sky">' + escapeHtml(r.region || "미상") + '</span>' +
+            '<span>' + escapeHtml(r.name || id) + '</span>' +
+            '<span class="adm-badge">' + escapeHtml(r.reason || "처리 완료") + '</span>' +
+          '</div>' +
+          '<div class="adm-item-sub">ID: ' + escapeHtml(id) +
+            (r.missingCount ? ' · 없음 ' + r.missingCount + '건' : '') +
+            (r.badCount ? ' · 틀려요 ' + r.badCount : '') +
+            ' · 처리 ' + fmtDate(r.resolvedAt) +
+          '</div>' +
+        '</div>' +
+        '<div class="adm-item-actions">' +
+          '<button type="button" class="adm-btn ghost" data-act="del-resolved" data-id="' + escapeHtml(id) + '">기록 지우기</button>' +
+        '</div>' +
+      '</div>'
+    )).join("");
+    return;
+  }
+
   const missing = fbState.missing_reports || {};
   const feedback = fbState.feedback || {};
   const adminHidden = fbState.admin_hidden || {};
@@ -1277,7 +1338,8 @@ tabContent.addEventListener("click", async (e) => {
       await adminWrite("admin_hidden/" + encodeURIComponent(id), "PUT", true);
       if (!fbState.admin_hidden) fbState.admin_hidden = {};
       fbState.admin_hidden[id] = true;
-      showToast("전역 숨김 처리했습니다");
+      await resolveReportItem(id, "전역 숨김됨");
+      showToast("전역 숨김 처리하고 해결 목록으로 옮겼습니다");
       renderDashboard();
     } else if (act === "unhide") {
       await adminWrite("admin_hidden/" + encodeURIComponent(id), "DELETE");
@@ -1286,19 +1348,20 @@ tabContent.addEventListener("click", async (e) => {
       renderDashboard();
     } else if (act === "clear-report") {
       armOrConfirm("clear:" + id, async () => {
-        await Promise.all([
-          adminWrite("missing_reports/" + encodeURIComponent(id), "DELETE"),
-          adminWrite("feedback/" + encodeURIComponent(id), "DELETE"),
-        ]);
-        if (fbState.missing_reports) delete fbState.missing_reports[id];
-        if (fbState.feedback) delete fbState.feedback[id];
-        showToast("신고 내역을 초기화했습니다");
+        await resolveReportItem(id, "신고 확인 완료");
+        showToast("해결 목록으로 옮겼습니다");
         renderDashboard();
       });
+    } else if (act === "del-resolved") {
+      await adminWrite("resolved_reports/" + encodeURIComponent(id), "DELETE");
+      if (fbState.resolved_reports) delete fbState.resolved_reports[id];
+      showToast("해결 기록을 지웠습니다");
+      renderDashboard();
     } else if (act === "edit-custom") {
       openEditModal(id);
     } else if (act === "del-custom") {
       armOrConfirm("del:" + id, async () => {
+        await resolveReportItem(id, "영구 삭제됨");
         await Promise.all([
           adminWrite("custom/" + encodeURIComponent(id), "DELETE"),
           adminWrite("anchors/" + encodeURIComponent(id), "DELETE"),
@@ -1308,7 +1371,7 @@ tabContent.addEventListener("click", async (e) => {
         if (fbState.custom) delete fbState.custom[id];
         if (fbState.anchors) delete fbState.anchors[id];
         if (fbState.cfgs) delete fbState.cfgs[id];
-        showToast("직접 등록 신호등을 삭제했습니다");
+        showToast("영구 삭제하고 해결 목록으로 옮겼습니다");
         renderDashboard();
       });
     } else if (act === "reset-manual") {

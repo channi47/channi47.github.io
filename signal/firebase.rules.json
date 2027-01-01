@@ -91,6 +91,9 @@
       "user_aliases": {
         ".write": "auth != null && auth.uid === 'REPLACE_WITH_YOUR_ADMIN_UID'"
       },
+      "resolved_reports": {
+        ".write": "auth != null && auth.uid === 'REPLACE_WITH_YOUR_ADMIN_UID'"
+      },
       "state": {
         "learned_cycles": {
           ".read": true,
