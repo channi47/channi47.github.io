@@ -31,6 +31,11 @@ const inFlight = {
 let ulsanPollTimer = null;
 const seoulAutoRetryAt = {};
 let seoulRateLimitedUntil = 0;
+const seoulErrors = {};
+
+export function getSeoulError(id) {
+  return seoulErrors[String(id)] || null;
+}
 
 // ===== Static Intersection / Crosswalk Datasets =====
 
@@ -171,6 +176,8 @@ export async function fetchSeoulLive(id, { force = false } = {}) {
   }
 
   if (Date.now() < seoulRateLimitedUntil) {
+    const errRec = { status: 429, at: Date.now(), throttled: true };
+    seoulErrors[sid] = errRec;
     store.emit("seoul:error", { id: sid, status: 429, throttled: true });
     return null;
   }
@@ -178,8 +185,11 @@ export async function fetchSeoulLive(id, { force = false } = {}) {
   if (inFlight.seoulLive.has(sid)) return inFlight.seoulLive.get(sid);
 
   const req = (async () => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
     try {
-      const r = await fetch(SIGNAL_RELAY + "/seoul?itstId=" + encodeURIComponent(sid));
+      delete seoulErrors[sid];
+      const r = await fetch(SIGNAL_RELAY + "/seoul?itstId=" + encodeURIComponent(sid), { signal: ctrl.signal });
       if (!r.ok) {
         const errBody = await r.json().catch(() => null);
         const upstreamStatus = errBody?.status || r.status;
@@ -222,9 +232,12 @@ export async function fetchSeoulLive(id, { force = false } = {}) {
       store.emit("seoul:updated", { id: sid, item });
       return store.seoulLive[sid];
     } catch (err) {
-      store.emit("seoul:error", { id: sid, err, status: err?.status || null });
+      const status = err?.name === "AbortError" ? 408 : (err?.status || 0);
+      seoulErrors[sid] = { status, at: Date.now() };
+      store.emit("seoul:error", { id: sid, err, status });
       return null;
     } finally {
+      clearTimeout(timer);
       inFlight.seoulLive.delete(sid);
     }
   })();

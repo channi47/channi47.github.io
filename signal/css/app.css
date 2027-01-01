@@ -58,6 +58,8 @@ button:focus-visible, input:focus-visible {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  box-sizing: border-box;
   pointer-events: none;
 }
 
@@ -205,7 +207,7 @@ button:focus-visible, input:focus-visible {
     font-size: 16px;
   }
   .search-box input::placeholder {
-    font-size: 13px;
+    font-size: 12.5px;
   }
   .search-panel {
     position: fixed;
@@ -215,6 +217,38 @@ button:focus-visible, input:focus-visible {
     max-height: min(68dvh, 460px);
   }
 }
+@media (max-width: 420px) {
+  .topbar { left: 8px; right: 8px; }
+  .topbar-row { gap: 4px; }
+  .brand-btn { padding: 0 8px; height: 40px; gap: 5px; }
+  .search-box { height: 40px; padding: 0 8px 0 10px; gap: 5px; }
+  .mode-switch { height: 40px; padding: 3px; }
+  .mode-btn { height: 32px; padding: 0 8px; font-size: 11.5px; }
+}
+.si-sig {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  flex-shrink: 0;
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text);
+}
+.si-sig .si-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--unset);
+}
+.si-sig.green { background: rgba(34, 229, 109, 0.14); color: var(--green); }
+.si-sig.green .si-dot { background: var(--green); }
+.si-sig.yellow { background: rgba(245, 158, 11, 0.16); color: var(--yellow); }
+.si-sig.yellow .si-dot { background: var(--yellow); }
+.si-sig.red { background: rgba(255, 77, 66, 0.14); color: var(--red); }
+.si-sig.red .si-dot { background: var(--red); }
 .search-panel.open {
   opacity: 1;
   transform: translateY(0);
@@ -604,18 +638,20 @@ body.draw-open .map-bottom {
 .mrb-count { font-size: 13px; font-weight: 900; color: var(--region-color, var(--green)); }
 
 .map-cluster-bubble {
-  border-radius: 999px;
+  border-radius: 10px;
   background: var(--glass-strong);
-  border: 2px solid var(--green);
+  border: 1.5px dashed var(--green);
   color: var(--text);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 800;
-  display: flex;
+  height: 26px;
+  padding: 0 8px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   box-shadow: var(--shadow-sm);
-  padding: 0;
+  white-space: nowrap;
 }
 .map-cluster-bubble.car { border-color: var(--sky); }
 

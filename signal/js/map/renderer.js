@@ -163,9 +163,7 @@ function renderGridClusters(map, points, isCar) {
     const el = document.createElement("button");
     el.type = "button";
     el.className = "map-cluster-bubble" + (isCar ? " car" : " ped");
-    el.style.width = size + "px";
-    el.style.height = size + "px";
-    el.textContent = String(b.count);
+    el.textContent = b.count + "곳";
     el.addEventListener("click", (e) => {
       e.stopPropagation();
       panToLocation(cLat, cLng, Math.max(3, map.getLevel() - 2));
@@ -311,7 +309,7 @@ function renderAnyangViewport(map, sw, ne, lv, now) {
     const phase = st.anchor ? st.phase : "unset";
     const hasTimer = !!(st.anchor && st.hasCycle && st.remaining != null);
     const soon = hasTimer && st.remaining <= 5;
-    const isDot = lv === 5;
+    const isDot = lv === 5 && !hasTimer;
     const isCarCustom = cwMode === "car";
     const stateKey = [lv, cwMode, phase, hasTimer ? fmtMMSS(st.remaining) : "", isSel ? 1 : 0, soon ? 1 : 0].join("|");
 
@@ -682,7 +680,7 @@ function renderSeoulViewport(map, sw, ne, lv, now) {
     if (centerEntry.lastKey !== centerKey) {
       centerEntry.lastKey = centerKey;
       const tierZ = isSel ? 26 : (extracted.source === "live" ? 20 : (isLearned || hasManual ? 17 : 12));
-      if (lv === 5) {
+      if (lv === 5 && effPhase === "unset") {
         const col = PHASE_COLORS[effPhase].main;
         centerEntry.el.className = "sig-node-btn dot" + (isPed ? " ped" : " car") + (isSel ? " selected" : "");
         centerEntry.el.style.background = col;
@@ -788,7 +786,7 @@ function renderUlsanViewport(map, sw, ne, lv, now) {
 
     if (entry.lastKey !== stateKey) {
       entry.lastKey = stateKey;
-      if (lv === 5) {
+      if (lv === 5 && summary.phase === "unset") {
         entry.el.className = "sig-node-btn dot" + (isPed ? " ped" : " car") + (isSel ? " selected" : "");
         entry.el.style.background = PHASE_COLORS[summary.phase].main;
         entry.el.innerHTML = "";

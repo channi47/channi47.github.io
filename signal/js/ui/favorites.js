@@ -111,21 +111,45 @@ export function initFavoritesUI({ onOpenFavorite, showToast }) {
     drawer.classList.remove("open");
   }
 
+  let lastDeletedFav = null;
+  let undoTimer = null;
+
   function render(now = Date.now()) {
     updateBadge();
     if (!store.favoritesOpen) return;
 
+    const undoHtml = lastDeletedFav
+      ? '<div class="fav-undo-bar" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;margin-bottom:8px;border-radius:10px;background:rgba(255,255,255,0.08);font-size:12px;">' +
+          '<span><b>' + escapeHtml(lastDeletedFav.name) + '</b> 삭제됨</span>' +
+          '<button type="button" class="text-link-btn" id="favUndoBtn" style="color:var(--sky);font-weight:800;">실행 취소</button>' +
+        '</div>'
+      : '';
+
+    const bindUndo = () => {
+      listEl.querySelector("#favUndoBtn")?.addEventListener("click", () => {
+        if (!lastDeletedFav) return;
+        const restore = lastDeletedFav;
+        lastDeletedFav = null;
+        clearTimeout(undoTimer);
+        store.toggleFavorite(restore);
+        showToast("즐겨찾기를 되돌렸어요");
+        render();
+      });
+    };
+
     if (!store.favorites.length) {
       listEl.innerHTML =
+        undoHtml +
         '<div class="fav-empty">' +
           '<div class="fav-empty-icon">★</div>' +
           '<div class="fav-empty-title">아직 즐겨찾기한 신호등이 없어요</div>' +
           '<div class="fav-empty-desc">자주 건너는 횡단보도나 교차로를 열어<br>오른쪽 위 <b>★</b> 버튼을 누르면 여기서 한눈에 볼 수 있어요.</div>' +
         '</div>';
+      bindUndo();
       return;
     }
 
-    listEl.innerHTML = store.favorites.map((fav, idx) => {
+    listEl.innerHTML = undoHtml + store.favorites.map((fav, idx) => {
       const sum = getFavoriteLiveSummary(fav, now);
       const col = PHASE_COLORS[sum.phase]?.main || "#94a3b8";
       const rg = REGIONS[fav.region];
@@ -146,6 +170,8 @@ export function initFavoritesUI({ onOpenFavorite, showToast }) {
       );
     }).join("");
 
+    bindUndo();
+
     listEl.querySelectorAll("[data-jump]").forEach(btn => {
       btn.addEventListener("click", () => {
         const fav = store.favorites[Number(btn.dataset.jump)];
@@ -160,8 +186,14 @@ export function initFavoritesUI({ onOpenFavorite, showToast }) {
         e.stopPropagation();
         const fav = store.favorites[Number(btn.dataset.del)];
         if (!fav) return;
+        lastDeletedFav = { ...fav };
+        clearTimeout(undoTimer);
+        undoTimer = setTimeout(() => {
+          lastDeletedFav = null;
+          render();
+        }, 6000);
         store.toggleFavorite(fav);
-        showToast("즐겨찾기에서 삭제했어요");
+        showToast("즐겨찾기에서 삭제했어요 (실행 취소 가능)");
         render();
       });
     });

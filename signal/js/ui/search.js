@@ -1,9 +1,47 @@
 import { REGIONS } from "../config.js";
 import { searchLocations } from "../search-index.js";
-import { fmtCalTime, isUsableLearnedSnapshot } from "../signal-engine.js";
+import {
+  extractSeoulSignals,
+  extractUlsanSignals,
+  fmtCalTime,
+  fmtSec,
+  isUsableLearnedSnapshot,
+} from "../signal-engine.js";
 import { store } from "../state.js";
 import { getManualStateForCw } from "../api/firebase.js";
 import { getMapCenter, panToLocation } from "../map/kakao-map.js";
+
+function getSearchItemSignal(it, now) {
+  const isPed = store.signalMode === "ped";
+  if (it.region === "anyang") {
+    const cw = store.allCrosswalks.find(x => x.id === it.id);
+    if (!cw) return null;
+    const st = getManualStateForCw(cw, now);
+    if (!st.anchor) return null;
+    return { phase: st.phase, sec: st.hasCycle ? st.remaining : null };
+  }
+  if (it.region === "seoul") {
+    const ext = extractSeoulSignals(store.seoulLive[it.id], store.learnedMem["seoul:" + it.id], now);
+    if (!ext.hasData) return null;
+    const list = ext.signals.filter(s => (isPed ? s.isPed : !s.isPed));
+    const pick = list.find(s => s.phase === "green") || list.find(s => s.phase === "yellow") || list[0];
+    return pick ? { phase: pick.phase, sec: pick.sec } : null;
+  }
+  if (it.region === "ulsan") {
+    const ext = extractUlsanSignals(
+      store.ulsanLive[it.id],
+      store.ulsanPrevLive[it.id],
+      store.ulsanFetchedAt,
+      store.learnedMem["ulsan:" + it.id],
+      now
+    );
+    if (!ext.hasData) return null;
+    const list = ext.signals.filter(s => (isPed ? s.isPed : !s.isPed));
+    const pick = list.find(s => s.phase === "green") || list.find(s => s.phase === "yellow") || list[0];
+    return pick ? { phase: pick.phase, sec: pick.sec } : null;
+  }
+  return null;
+}
 
 function fmtDist(m) {
   if (m == null || !Number.isFinite(m)) return "";
@@ -166,19 +204,27 @@ export function initSearchUI({ onSelectLocation, onEnsureDatasets }) {
       return;
     }
 
+    const now = Date.now();
     body.innerHTML =
       '<div class="search-section-head"><span>' + modeLabel + ' 검색 결과 ' + currentItems.length + '건</span></div>' +
       '<div class="search-list">' +
-        currentItems.map((it, i) =>
-          '<button type="button" class="search-item' + (i === activeIdx ? " active" : "") + '" data-idx="' + i + '">' +
-            '<span class="region-tag ' + it.region + '">' + escapeHtml(it.regionLabel) + '</span>' +
-            '<span class="si-main">' +
-              '<span class="si-name">' + escapeHtml(it.name) + '</span>' +
-              '<span class="si-sub">' + escapeHtml(it.sub) + '</span>' +
-            '</span>' +
-            (it.dist != null ? '<span class="si-dist">' + fmtDist(it.dist) + '</span>' : '') +
-          '</button>'
-        ).join("") +
+        currentItems.map((it, i) => {
+          const sig = getSearchItemSignal(it, now);
+          const sigHtml = sig
+            ? '<span class="si-sig ' + sig.phase + '"><i class="si-dot"></i>' + (sig.sec != null ? fmtSec(sig.sec) : (sig.phase === "green" ? "초록" : sig.phase === "yellow" ? "노랑" : "빨강")) + '</span>'
+            : '';
+          return (
+            '<button type="button" class="search-item' + (i === activeIdx ? " active" : "") + '" data-idx="' + i + '">' +
+              '<span class="region-tag ' + it.region + '">' + escapeHtml(it.regionLabel) + '</span>' +
+              '<span class="si-main">' +
+                '<span class="si-name">' + escapeHtml(it.name) + '</span>' +
+                '<span class="si-sub">' + escapeHtml(it.sub) + '</span>' +
+              '</span>' +
+              sigHtml +
+              (it.dist != null ? '<span class="si-dist">' + fmtDist(it.dist) + '</span>' : '') +
+            '</button>'
+          );
+        }).join("") +
       '</div>';
 
     bindPanelHandlers();

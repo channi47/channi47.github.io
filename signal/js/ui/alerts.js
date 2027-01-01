@@ -76,7 +76,7 @@ export function toggleSignalAlert({ region, id, dirKey = "", name, currentPhase 
     firedPre: false,
   };
   store.emit("alert:changed", store.alertTarget);
-  showToast("초록불 전환 알림을 켰어요 (화면 꺼짐 방지)");
+  showToast("초록불 알림을 켰어요 · 화면이 켜져 있어 배터리가 더 소모될 수 있어요");
   return true;
 }
 

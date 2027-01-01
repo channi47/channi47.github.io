@@ -38,11 +38,11 @@ export function fmtMMSS(sec) {
 }
 
 /**
- * Format seconds compactly for map pills (e.g. 24s).
+ * Format seconds compactly for map pills (e.g. 24초).
  */
 export function fmtSec(sec) {
   if (sec == null || Number.isNaN(sec)) return "●";
-  return Math.max(0, Math.round(sec)) + "s";
+  return Math.max(0, Math.round(sec)) + "초";
 }
 
 /**
@@ -56,6 +56,19 @@ export function fmtCalTime(ts, now = Date.now()) {
   const mm = String(d.getMinutes()).padStart(2, "0");
   if (d.toDateString() === n.toDateString()) return hh + ":" + mm;
   return (d.getMonth() + 1) + "/" + d.getDate() + " " + hh + ":" + mm;
+}
+
+/**
+ * Format elapsed age since timestamp in seconds/minutes for trust transparency.
+ */
+export function fmtAgeSec(ts, now = Date.now()) {
+  if (!ts) return "";
+  const diffSec = Math.max(0, Math.floor((now - ts) / 1000));
+  if (diffSec < 3) return "방금";
+  if (diffSec < 60) return diffSec + "초 전";
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return mins + "분 전";
+  return Math.floor(mins / 60) + "시간 전";
 }
 
 /**

@@ -11,8 +11,8 @@
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="css/tokens.css?v=20270101k">
-  <link rel="stylesheet" href="css/app.css?v=20270101k">
+  <link rel="stylesheet" href="css/tokens.css?v=20270101l">
+  <link rel="stylesheet" href="css/app.css?v=20270101l">
   <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=deb8841ffde644356d5eec94764ab0ea&autoload=false"></script>
 </head>
 <body>
@@ -85,6 +85,7 @@
     <section id="pickerCard" class="picker-card" role="dialog" aria-label="신호등 위치 맞추기">
       <div class="pk-top">
         <div class="pk-step-badge" id="pkStepBadge">1단계</div>
+        <button id="pkBackBtn" class="pk-mini-btn" type="button" hidden>이전 단계</button>
         <button id="pkSkyBtn" class="pk-mini-btn" type="button">위성으로 보기</button>
         <button id="drawCancel" class="pk-mini-btn cancel" type="button">취소</button>
       </div>
@@ -239,6 +240,6 @@
     <div id="mapToast" class="toast" role="status" aria-live="polite"></div>
   </main>
 
-  <script type="module" src="js/main.js?v=20270101k"></script>
+  <script type="module" src="js/main.js?v=20270101l"></script>
 </body>
 </html>

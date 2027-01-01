@@ -22,7 +22,7 @@ import {
   saveHiddenSet,
   submitSignalFeedback,
 } from "../api/firebase.js";
-import { fetchSeoulLive, pollUlsanLive } from "../api/relay.js";
+import { fetchSeoulLive, getSeoulError, pollUlsanLive } from "../api/relay.js";
 import { buildShareUrl } from "../map/kakao-map.js";
 import { arrowSvg } from "../map/renderer.js";
 import {
@@ -30,6 +30,7 @@ import {
   distMeters,
   extractSeoulSignals,
   extractUlsanSignals,
+  fmtAgeSec,
   fmtCalTime,
   fmtMMSS,
   fmtSec,
@@ -95,6 +96,9 @@ function bigCarSvg(kind, dirKey) {
 }
 
 function friendlyPhaseHeadline(phase, isPed, sec) {
+  if (sec === 0 && phase !== "unset") {
+    return "곧 신호가 바뀌어요";
+  }
   if (phase === "green") {
     if (sec != null && sec <= 5) return isPed ? "곧 빨강불! 조심하세요" : "곧 멈춰요! 조심하세요";
     return isPed ? "지금 건너세요!" : "지금 출발해요!";
@@ -103,6 +107,8 @@ function friendlyPhaseHeadline(phase, isPed, sec) {
     return "곧 바뀌어요! (노란불)";
   }
   if (phase === "red") {
+    if (sec != null && sec >= 90) return isPed ? "대기 시간이 길어요" : "정지 대기가 길어요";
+    if (sec != null && sec >= 30) return isPed ? "신호를 기다려요" : "정지 신호예요";
     return isPed ? "잠깐 기다려요" : "잠깐 멈춰요";
   }
   return "아직 시간이 없어요";
@@ -111,6 +117,7 @@ function friendlyPhaseHeadline(phase, isPed, sec) {
 function friendlyCountdownSub(phase, sec) {
   if (sec == null) return "";
   const s = Math.max(0, Math.ceil(sec));
+  if (s === 0) return "잠시 후 다음 신호로 전환돼요";
   if (phase === "green") return "빨강불까지 " + s + "초 남았어요";
   if (phase === "yellow") return "잠시 후 빨강불로 바뀌어요";
   if (phase === "red") return "초록불까지 " + s + "초 남았어요";
@@ -685,12 +692,15 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
     const hasCar = extracted.signals.some(s => !s.isPed);
     const rg = REGIONS[meta.region];
 
+    const seoulErr = isSeoul ? getSeoulError(meta.id) : null;
     const trustBadge =
       extracted.source === "live"
         ? '<span class="sh-badge live">실시간</span>'
         : extracted.source === "learned"
           ? '<span class="sh-badge learned">자동 예상</span>'
-          : '<span class="sh-badge muted">확인 중</span>';
+          : seoulErr
+            ? '<span class="sh-badge muted">' + (seoulErr.status === 429 ? "호출 제한" : "연결 실패") + '</span>'
+            : '<span class="sh-badge muted">확인 중</span>';
 
     const typeBadge =
       hasPed && hasCar
@@ -701,28 +711,38 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
 
     const subText =
       rg.fullName +
-      (extracted.updatedAt ? " · " + fmtCalTime(extracted.updatedAt, now) + " 확인됨" : "");
+      (extracted.updatedAt ? " · " + fmtCalTime(extracted.updatedAt, now) + " (" + fmtAgeSec(extracted.updatedAt, now) + ")" : "");
 
-    // Pick focused signal
+    const isPedMode = store.signalMode === "ped";
+    const modeMatches = extracted.signals.filter(s => (isPedMode ? s.isPed : !s.isPed));
+    const modeMismatch = extracted.hasData && modeMatches.length === 0 && !store.selected.allowOtherMode;
+
+    // Pick focused signal (never silently fall back to car signal in ped mode)
     let focused = null;
-    if (extracted.signals.length) {
+    if (extracted.signals.length && !modeMismatch) {
       if (store.selected.focusSignalKey) {
         focused = extracted.signals.find(s => s.key === store.selected.focusSignalKey) || null;
       }
       if (!focused && store.selected.focusDirKey) {
         focused =
-          extracted.signals.find(s => s.dirKey === store.selected.focusDirKey && (store.signalMode === "ped" ? s.isPed : !s.isPed)) ||
-          extracted.signals.find(s => s.dirKey === store.selected.focusDirKey) ||
+          extracted.signals.find(s => s.dirKey === store.selected.focusDirKey && (isPedMode ? s.isPed : !s.isPed)) ||
+          (store.selected.allowOtherMode ? extracted.signals.find(s => s.dirKey === store.selected.focusDirKey) : null) ||
           null;
       }
       if (!focused) {
-        const modeMatches = extracted.signals.filter(s => (store.signalMode === "ped" ? s.isPed : !s.isPed));
         const pool = modeMatches.length ? modeMatches : extracted.signals;
         focused = pool.find(s => s.phase === "green") || pool.find(s => s.phase === "yellow") || pool[0];
       }
       if (focused) {
         store.selected.focusSignalKey = focused.key;
         store.selected.focusDirKey = focused.dirKey;
+      }
+    }
+
+    if (isSeoul && extracted.source === "live" && focused && focused.sec === 0) {
+      const lastFetched = store.seoulLive[meta.id]?.fetchedAt || 0;
+      if (now - lastFetched > 5000) {
+        fetchSeoulLive(meta.id, { force: true });
       }
     }
 
@@ -735,7 +755,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
             focused.label +
             " · " +
             (focused.phase === "green" ? "초록" : focused.phase === "yellow" ? "노랑" : "빨강") +
-            (focused.sec != null ? " " + focused.sec + "초" : ""),
+            (focused.sec != null ? (focused.sec === 0 ? " 곧 전환" : " " + focused.sec + "초") : ""),
         }
       : null;
 
@@ -751,6 +771,8 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
       meta.region,
       meta.id,
       extracted.source,
+      modeMismatch ? "mismatch:" + store.signalMode : "ok",
+      seoulErr ? "err:" + seoulErr.status : "noerr",
       focused ? focused.key + ":" + focused.phase + ":" + focused.sec : "none",
       extracted.signals.map(s => s.key + s.phase + (s.sec ?? "")).join(","),
       store.alertTarget ? store.alertTarget.id + store.alertTarget.dirKey : "",
@@ -760,8 +782,62 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
     if (!forceDom && domKey === lastRenderKey) return;
     lastRenderKey = domKey;
 
+    if (modeMismatch) {
+      const wantPed = isPedMode;
+      bodyEl.innerHTML =
+        '<div class="empty-cta-card">' +
+          '<div class="ecc-title">' + (wantPed ? "이 교차로는 보행자 실시간 신호가 없어요" : "이 교차로는 차량 실시간 신호가 없어요") + '</div>' +
+          '<div class="ecc-desc">' + (wantPed ? "차량 신호만 제공되는 곳이에요. 차량 신호를 확인하거나 보행 신호를 직접 재서 공유할 수 있어요." : "보행 신호만 제공되는 곳이에요.") + '</div>' +
+          '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">' +
+            '<button type="button" class="btn primary ecc-btn" id="shViewOtherModeBtn">' + (wantPed ? "차량 신호 보기" : "보행 신호 보기") + '</button>' +
+            (wantPed ? '<button type="button" class="btn ghost ecc-btn" id="shStartMeasureBtn">보행 신호 직접 재기</button>' : '') +
+          '</div>' +
+        '</div>';
+
+      bodyEl.querySelector("#shViewOtherModeBtn")?.addEventListener("click", () => {
+        store.selected.allowOtherMode = true;
+        store.signalMode = wantPed ? "car" : "ped";
+        store.emit("mode:changed", { mode: store.signalMode });
+        render(Date.now(), true);
+      });
+      bodyEl.querySelector("#shStartMeasureBtn")?.addEventListener("click", () => {
+        viewMode = "measure";
+        render(Date.now(), true);
+      });
+      return;
+    }
+
     if (!extracted.hasData) {
-      const fetchDone = isSeoul ? store.seoulLive[meta.id] !== undefined : store.ulsanFetchedAt > 0;
+      const fetchDone = isSeoul ? (store.seoulLive[meta.id] !== undefined || !!seoulErr) : store.ulsanFetchedAt > 0;
+      if (seoulErr) {
+        const errTitle = seoulErr.status === 429
+          ? "서울 실시간 API 호출 한도에 도달했어요"
+          : seoulErr.status === 408
+            ? "실시간 신호 응답이 지연되고 있어요"
+            : "실시간 신호를 불러오지 못했어요";
+        const errDesc = seoulErr.status === 429
+          ? "잠시 후 다시 시도하거나, 직접 재서 공유하면 바로 이용할 수 있어요."
+          : "네트워크나 공공 API 서버 상태 때문일 수 있어요. 다시 시도해 보세요.";
+        bodyEl.innerHTML =
+          '<div class="empty-cta-card">' +
+            '<div class="ecc-title">' + errTitle + '</div>' +
+            '<div class="ecc-desc">' + errDesc + '</div>' +
+            '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">' +
+              '<button type="button" class="btn primary ecc-btn" id="shRetryApiBtn">다시 시도</button>' +
+              '<button type="button" class="btn ghost ecc-btn" id="shStartMeasureBtn">직접 재서 공유하기</button>' +
+            '</div>' +
+          '</div>';
+        bodyEl.querySelector("#shRetryApiBtn")?.addEventListener("click", () => {
+          fetchSeoulLive(meta.id, { force: true });
+          render(Date.now(), true);
+        });
+        bodyEl.querySelector("#shStartMeasureBtn")?.addEventListener("click", () => {
+          viewMode = "measure";
+          render(Date.now(), true);
+        });
+        return;
+      }
+
       bodyEl.innerHTML = fetchDone
         ? '<div class="empty-cta-card">' +
             '' +
@@ -1176,7 +1252,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
     }
     try {
       await navigator.clipboard.writeText(url);
-      showToast("친구에게 보낼 링크를 복사했어요!");
+      showToast("링크를 복사했어요: " + url.replace(/^https?:\/\//, ""));
     } catch {
       showToast("링크: " + url);
     }

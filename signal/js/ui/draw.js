@@ -25,6 +25,7 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
   const subEl = document.getElementById("pkSub");
   const typeRow = document.getElementById("pkTypeRow");
   const skyBtn = document.getElementById("pkSkyBtn");
+  const backBtn = document.getElementById("pkBackBtn");
   const cancelBtn = document.getElementById("drawCancel");
   const confirmBtn = document.getElementById("pkConfirmBtn");
   const skipSecondBtn = document.getElementById("pkSkipSecond");
@@ -47,6 +48,7 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
     const isMove = store.drawMode === "move";
     const isCar = !isMove && addSignalType === "car";
     if (typeRow) typeRow.hidden = isMove || !!firstPt;
+    if (backBtn) backBtn.hidden = !firstPt;
 
     typeRow?.querySelectorAll("[data-pk-type]").forEach(b => {
       b.classList.toggle("active", b.dataset.pkType === addSignalType);
@@ -201,6 +203,17 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
     // Second point confirmed
     const p1 = firstPt;
     const p2 = pt;
+    const cLat = (p1.lat + p2.lat) / 2;
+    const cLng = (p1.lng + p2.lng) / 2;
+    const cosLatM = 111320 * Math.cos(cLat * Math.PI / 180);
+    const dx = (p2.lng - p1.lng) * cosLatM;
+    const dy = -(p2.lat - p1.lat) * 111320;
+    const rawDist = Math.hypot(dx, dy);
+    if (rawDist < 3) {
+      showToast("시작점과 거리가 너무 가까워요 (3m 이상 이동해 주세요)");
+      return;
+    }
+
     placeAnchorDot(map, p2);
     const line = new kakao.maps.Polyline({
       path: [
@@ -225,12 +238,7 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
       return;
     }
 
-    const cLat = (p1.lat + p2.lat) / 2;
-    const cLng = (p1.lng + p2.lng) / 2;
-    const cosLatM = 111320 * Math.cos(cLat * Math.PI / 180);
-    const dx = (p2.lng - p1.lng) * cosLatM;
-    const dy = -(p2.lat - p1.lat) * 111320;
-    const len = Math.max(4, Math.hypot(dx, dy));
+    const len = rawDist;
     const ang = ((Math.atan2(dy, dx) * 180) / Math.PI + 180) % 180;
     openNameModal({
       lat: cLat,
@@ -247,7 +255,12 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
     if (!pendingDrawn) return;
     const g = pendingDrawn;
     const isCar = g.signalType === "car";
-    const name = nameInput.value.trim() || (isCar ? "우리 동네 자동차 신호" : "우리 동네 횡단보도");
+    const name = nameInput.value.trim();
+    if (!name) {
+      showToast("장소 이름을 먼저 입력해 주세요");
+      nameInput.focus();
+      return;
+    }
     const cw = {
       id: "custom_" + Date.now(),
       name,
@@ -293,6 +306,13 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
 
   confirmBtn?.addEventListener("click", () => commitCenterPoint(false));
   skipSecondBtn?.addEventListener("click", () => commitCenterPoint(true));
+  backBtn?.addEventListener("click", () => {
+    if (!firstPt) return;
+    firstPt = null;
+    clearTmp();
+    syncPickerUI();
+    showToast("1단계로 돌아갔어요");
+  });
 
   cancelBtn?.addEventListener("click", () => {
     stopDrawMode();
