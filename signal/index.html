@@ -2812,10 +2812,33 @@
         '<div style="grid-column:1/-1;font-size:11px;font-weight:800;color:#38bdf8;margin-top:8px;">차량 신호 (직진 ↑ · 좌회전 ←)</div>' +
         (carCnt > 0 ? carHtml : '<div style="grid-column:1/-1;color:var(--text-dim);font-size:12px;padding:4px 0;">현재 제공되는 차량 신호가 없어요.</div>');
     }
+    let seoulLearnedPreloaded = false;
+    async function preloadAllLearnedSeoul() {
+      if (seoulLearnedPreloaded || typeof FB_BASE !== "string") return;
+      seoulLearnedPreloaded = true;
+      try {
+        const r = await fetch(FB_BASE + "/state/learned_cycles/seoul.json");
+        if (!r.ok) return;
+        const tree = await r.json();
+        if (!tree) return;
+        const slot = getTodSlot();
+        let cnt = 0;
+        for (const [id, bySlot] of Object.entries(tree)) {
+          const rec = bySlot && bySlot[slot];
+          if (rec && rec.dirs) {
+            learnedMem["seoul:" + id] = rec;
+            cnt++;
+          }
+        }
+        if (cnt > 0 && seoulActive && map && map.getLevel() < 6) renderSeoulOverlays();
+      } catch (_) {}
+    }
+
     function setSeoulMode(on) {
       if (on === seoulActive) return;
       seoulActive = on;
       if (on) {
+        preloadAllLearnedSeoul();
         loadSeoulMapOnce().then(() => {
           if (map && map.getLevel() < 6) renderSeoulOverlays();
           else syncViewportRegions();
