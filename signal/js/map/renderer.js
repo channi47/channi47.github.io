@@ -248,18 +248,20 @@ function buildCarPillHtml(signals) {
   const parts = [];
   for (const s of signals) {
     if (s.isPed) continue;
-    if (s.kind !== "st" && s.kind !== "lt" && s.kind !== "ut") continue;
+    if (s.kind !== "st" && s.kind !== "lt" && s.kind !== "ut" && s.kind !== "bus") continue;
     const col = PHASE_COLORS[s.phase]?.main || "#94a3b8";
-    const arrowType = s.kind === "lt" ? "left" : (s.kind === "ut" ? "uturn" : "straight");
     const deg = getCarDriveDeg(s.dirKey);
     const secTxt = s.sec !== null ? String(s.sec) : "";
+    const iconHtml = s.kind === "bus"
+      ? '<span style="font-size:9px;font-weight:800;line-height:1;letter-spacing:-0.03em;">버스</span>'
+      : arrowSvg(s.kind === "lt" ? "left" : (s.kind === "ut" ? "uturn" : "straight"), deg, col);
     parts.push(
       '<span class="car-pill-item" style="color:' + col + ';">' +
-        arrowSvg(arrowType, deg, col) +
+        iconHtml +
         (secTxt !== "" ? '<span>' + secTxt + '</span>' : '') +
       '</span>'
     );
-    if (parts.length >= 4) break;
+    if (parts.length >= 6) break;
   }
   if (!parts.length) return "";
   return parts.join('<span class="car-pill-sep">·</span>');
