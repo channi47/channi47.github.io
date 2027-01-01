@@ -639,6 +639,7 @@
       </div>
       <div id="lsMeta" class="ps-meta">울산광역시 · 갱신 대기</div>
     </div>
+    <button id="lsRefresh" class="ps-gear-btn" type="button" style="margin-right:6px;">다시 불러오기</button>
     <button id="lsClose" class="ps-gear-btn" type="button">닫기</button>
   </div>
   <div id="lsDirs" style="display:flex;flex-direction:column;gap:10px;margin-top:8px;"></div>
@@ -2825,6 +2826,15 @@
         clearSeoulOverlays();
       }
     }
+    document.getElementById("lsRefresh").addEventListener("click", () => {
+      if (selectedSeoulId) {
+        showToast("서울 신호 새로 보정 중…");
+        fetchSeoulLive(selectedSeoulId, true);
+      } else if (selectedLiveId) {
+        showToast("울산 신호 새로 불러오는 중…");
+        pollUlsanLive();
+      }
+    });
     document.getElementById("lsClose").addEventListener("click", () => {
       clearInterval(seoulPollTimer); seoulPollTimer = null;
       selectedSeoulId = null;
