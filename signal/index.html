@@ -2293,6 +2293,23 @@
         ulsanLive = next;
         ulsanFetchedAt = Date.now();
         ulsanRegDt = dt;
+        // 울산도 주요 교차로 색 전환/주기 학습본을 Firebase에 자동 축적
+        if (selectedLiveId && next[selectedLiveId]) {
+          const it = next[selectedLiveId];
+          const dirMap = {};
+          for (const d of ULSAN_DIRS) {
+            for (const [suf, dk] of [["Stsg", "st"], ["Ltsg", "lt"]]) {
+              const st = it[d.k + suf + "SttsNm"], ms = it[d.k + suf + "RmndCs"];
+              if (st && ms != null && Number(ms) >= 0 && Number(ms) < 250000) {
+                dirMap[d.k + "_" + dk] = {
+                  phase: String(st).toLowerCase().includes("allowed") ? "green" : "red",
+                  sec: Math.round(Number(ms) / 1000)
+                };
+              }
+            }
+          }
+          if (Object.keys(dirMap).length) saveLearnedSnapshot("ulsan", selectedLiveId, dirMap);
+        }
         updateUlsanTicks();
       } catch (_) {
         // silent retry next cycle
@@ -2479,16 +2496,141 @@
         if (!activeIds[id]) seoulOverlays[id].ov.setMap(null);
       }
     }
-    async function fetchSeoulLive(id) {
+    const LEARNED_TTL_MS = 30 * 60 * 1000; // 30분 내 동일 시간대 학습본은 API 0회 재사용
+    const learnedMem = {}; // key: "seoul:id" | "ulsan:id" -> { slot, at, dirs: { dirKey: { phase, remSec, at, greenSec, redSec } } }
+    function getTodSlot(ts) {
+      const h = new Date(ts || Date.now()).getHours();
+      if (h >= 7 && h < 10) return "morning";
+      if (h >= 10 && h < 17) return "day";
+      if (h >= 17 && h < 21) return "evening";
+      return "night";
+    }
+    function fbLearnedUrl(region, id, slot) {
+      return FB_BASE + "/state/learned_cycles/" + encodeURIComponent(region) + "/" + encodeURIComponent(id) + "/" + slot + ".json";
+    }
+    function saveLearnedSnapshot(region, id, dirMap) {
+      const now = Date.now();
+      const slot = getTodSlot(now);
+      const key = region + ":" + id;
+      const prev = learnedMem[key] && learnedMem[key].slot === slot ? learnedMem[key].dirs : {};
+      const nextDirs = Object.assign({}, prev);
+      let changed = false;
+      for (const [dk, info] of Object.entries(dirMap)) {
+        if (!info || info.sec == null) continue;
+        const p = prev[dk] || {};
+        const entry = {
+          phase: info.phase,
+          remSec: info.sec,
+          at: now,
+          greenSec: p.greenSec || null,
+          redSec: p.redSec || null
+        };
+        if (p.phase && p.phase !== info.phase && p.remSec != null) {
+          // 색 전환 감지: 직전 색이 남은 시간 + 경과 시간 기준 실제 길이 학습
+          const elapsed = (now - (p.at || now)) / 1000;
+          if (elapsed > 1 && elapsed < 240) {
+            const est = Math.round(Math.max(p.remSec, info.sec));
+            if (est >= 5 && est <= 240) {
+              if (info.phase === "green") entry.greenSec = est;
+              else entry.redSec = est;
+              changed = true;
+            }
+          }
+        }
+        nextDirs[dk] = entry;
+        if (!p.at || (now - p.at) > 5 * 60 * 1000) changed = true;
+      }
+      learnedMem[key] = { slot, at: now, dirs: nextDirs };
+      if (changed && typeof FB_BASE === "string") {
+        fetch(fbLearnedUrl(region, id, slot), {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slot, at: now, dirs: nextDirs })
+        }).catch(() => {});
+      }
+    }
+    async function loadLearnedSnapshot(region, id) {
+      const key = region + ":" + id;
+      const slot = getTodSlot();
+      const mem = learnedMem[key];
+      if (mem && mem.slot === slot && (Date.now() - mem.at) < LEARNED_TTL_MS) return mem;
+      if (typeof FB_BASE !== "string") return null;
+      try {
+        const r = await fetch(fbLearnedUrl(region, id, slot));
+        if (!r.ok) return null;
+        const data = await r.json();
+        if (data && data.slot === slot && data.dirs) {
+          learnedMem[key] = data;
+          return data;
+        }
+      } catch (_) {}
+      return null;
+    }
+    function predictFromLearned(entry, now) {
+      if (!entry || entry.remSec == null || !entry.at) return null;
+      const elapsed = Math.max(0, (now - entry.at) / 1000);
+      if (entry.greenSec && entry.redSec) {
+        const cycle = entry.greenSec + entry.redSec;
+        const rem = entry.remSec - elapsed;
+        if (rem >= 0) return { phase: entry.phase, sec: Math.round(rem), learned: true };
+        const mod = ((-rem) % cycle);
+        const opp = entry.phase === "green" ? "red" : "green";
+        const oppLen = opp === "green" ? entry.greenSec : entry.redSec;
+        if (mod < oppLen) return { phase: opp, sec: Math.round(oppLen - mod), learned: true };
+        return { phase: entry.phase, sec: Math.round(cycle - mod), learned: true };
+      }
+      if (elapsed <= entry.remSec) return { phase: entry.phase, sec: Math.round(entry.remSec - elapsed), learned: false };
+      return null;
+    }
+    function formatHm(ts) {
+      const d = new Date(ts);
+      return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    }
+
+    async function fetchSeoulLive(id, force) {
       if (!id || document.hidden) return;
+      if (!force) {
+        const cached = await loadLearnedSnapshot("seoul", id);
+        if (cached && cached.slot === getTodSlot() && (Date.now() - cached.at) < LEARNED_TTL_MS) {
+          const hasFullCycle = Object.values(cached.dirs || {}).some(d => d && d.greenSec && d.redSec);
+          if (hasFullCycle) {
+            if (selectedSeoulId === id) {
+              document.getElementById("lsMeta").textContent = "서울특별시 · 학습본 사용 중 (" + formatHm(cached.at) + " 보정 · API 0회)";
+              renderSeoulSheetDirs(id);
+            }
+            return;
+          }
+        }
+      }
       try {
         const r = await fetch(SIGNAL_RELAY + "/seoul?itstId=" + encodeURIComponent(id));
         if (!r.ok) throw new Error("HTTP " + r.status);
         const arr = await r.json();
         const item = Array.isArray(arr) && arr.length ? arr[0] : null;
         seoulLive[id] = { item, fetchedAt: Date.now() };
+        if (item) {
+          const dirMap = {};
+          for (const d of ULSAN_DIRS) {
+            for (const [suf, dk] of [["Pdsg", "ped"], ["Stsg", "st"], ["Ltsg", "lt"]]) {
+              const st = item[d.k + suf + "StatNm"], cs = item[d.k + suf + "RmdrCs"];
+              if (st) {
+                const sec = seoulRemainingSec(cs, seoulLive[id].fetchedAt);
+                if (sec !== null) {
+                  dirMap[d.k + "_" + dk] = {
+                    phase: String(st).toLowerCase().includes("allowed") ? "green" : "red",
+                    sec
+                  };
+                }
+              }
+            }
+          }
+          if (Object.keys(dirMap).length) saveLearnedSnapshot("seoul", id, dirMap);
+        }
         renderSeoulOverlays();
-        if (selectedSeoulId === id) renderSeoulSheetDirs(id);
+        if (selectedSeoulId === id) {
+          document.getElementById("lsMeta").textContent = "서울특별시 · 실시간 보정됨 (" + formatHm(Date.now()) + ")";
+          renderSeoulSheetDirs(id);
+        }
       } catch (err) {
         const box = document.getElementById("lsDirs");
         if (selectedSeoulId === id && box) {
