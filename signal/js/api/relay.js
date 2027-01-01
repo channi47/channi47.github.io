@@ -7,6 +7,7 @@ import {
 } from "../config.js";
 import {
   extractSeoulSignals,
+  hasFullLearnedCycle,
   isUsableLearnedSnapshot,
   parsePhase,
   parseSeoulSec,
@@ -217,14 +218,16 @@ export async function fetchSeoulLive(id, { force = false } = {}) {
   return req;
 }
 
-export function activateSeoulRegion() {
-  preloadAllLearnedSeoul();
-  return loadSeoulMapOnce();
+export async function activateSeoulRegion() {
+  const [mapData] = await Promise.all([loadSeoulMapOnce(), preloadAllLearnedSeoul()]);
+  return mapData;
 }
 
 /**
- * Called every 1s tick to auto-refresh visible Seoul intersections when any displayed signal hits 0s.
- * Respects 15s cooldown (matching Worker cache) and max 2 requests per tick to protect the 1,000/day quota.
+ * Called every 1s tick to auto-refresh visible Seoul intersections ONLY when:
+ * 1) They do NOT yet have a full learned cycle (greenSec + redSec) for the current TOD slot, AND
+ * 2) A displayed direction hits 0s (needed to learn the transition boundary once).
+ * Once learned, predictFromLearned cycles cleanly for 4h with 0 API calls across all devices.
  */
 export function checkSeoulZeroRefresh(visibleIds, now = Date.now()) {
   if (!store.activeRegions.seoul || document.hidden) return;
@@ -236,12 +239,16 @@ export function checkSeoulZeroRefresh(visibleIds, now = Date.now()) {
 
   for (const id of checkSet) {
     if (budget <= 0) break;
+    const learnedRec = store.learnedMem["seoul:" + id];
+    if (hasFullLearnedCycle(learnedRec, now)) continue; // Already learned full cycle -> 0 API calls!
+
     const rec = store.seoulLive[id];
-    if (!rec || !rec.item) continue;
-    if (now - (rec.fetchedAt || 0) <= SEOUL_COOLDOWN_MS) continue;
+    const lastAt = rec ? (rec.fetchedAt || 0) : (learnedRec ? (learnedRec.at || 0) : 0);
+    if (!rec && !learnedRec) continue;
+    if (now - lastAt <= SEOUL_COOLDOWN_MS) continue;
     if (now - (seoulAutoRetryAt[id] || 0) <= SEOUL_COOLDOWN_MS) continue;
 
-    const extracted = extractSeoulSignals(rec, null, now);
+    const extracted = extractSeoulSignals(rec, learnedRec, now);
     const relevant = extracted.signals.filter(s => (store.signalMode === "ped" ? s.isPed : !s.isPed));
     const anyZero = relevant.some(s => s.sec !== null && s.sec <= 0);
     if (anyZero) {

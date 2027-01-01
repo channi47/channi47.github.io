@@ -32,16 +32,21 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
     store.emit("draw:changed", null);
   }
 
+  let addSignalType = "ped";
+
   function startDrawMode(kind, targetId = null) {
     if (onCloseSheet) onCloseSheet();
     store.drawMode = kind;
     store.moveTargetId = targetId;
+    addSignalType = kind === "add" && store.signalMode === "car" ? "car" : "ped";
     drawPts = [];
     clearTmp();
     msgEl.textContent =
       kind === "move"
         ? "1) 옮길 횡단보도의 시작점(A)을 탭하세요"
-        : "1) 새 횡단보도의 시작점(A)을 탭하세요";
+        : addSignalType === "car"
+          ? "차량 신호를 등록할 교차로 위치를 탭하세요"
+          : "1) 새 횡단보도의 시작점(A)을 탭하세요";
     banner.classList.add("show");
     store.emit("draw:changed", kind);
   }
@@ -65,6 +70,24 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
     });
     dotOv.setMap(map);
     tmpOverlays.push(dotOv);
+
+    // 1-point registration for custom vehicle signals
+    if (store.drawMode === "add" && addSignalType === "car") {
+      pendingDrawn = {
+        lat: pt.lat,
+        lng: pt.lng,
+        p1: null,
+        p2: null,
+        lengthNum: 0,
+        angle: 0,
+        signalType: "car",
+      };
+      summaryEl.textContent = "차량 신호 위치 지정 완료 (" + pt.lat.toFixed(5) + ", " + pt.lng.toFixed(5) + ")";
+      nameInput.placeholder = "교차로 이름 (예: 문래동사거리 직진)";
+      addModal.classList.add("open");
+      setTimeout(() => nameInput.focus(), 80);
+      return true;
+    }
 
     if (drawPts.length === 1) {
       msgEl.textContent = "2) 반대편 끝점(B)을 탭해 횡단보도를 완성하세요";
@@ -109,8 +132,10 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
       p2,
       lengthNum: Number(len.toFixed(1)),
       angle: Number(ang.toFixed(1)),
+      signalType: "ped",
     };
-    summaryEl.textContent = "길이 " + pendingDrawn.lengthNum + "m · 각도 " + pendingDrawn.angle + "°";
+    summaryEl.textContent = "보행 횡단보도 · 길이 " + pendingDrawn.lengthNum + "m";
+    nameInput.placeholder = "이름 (예: 평촌역 2번출구 앞)";
     addModal.classList.add("open");
     setTimeout(() => nameInput.focus(), 80);
     return true;
@@ -130,13 +155,15 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
   saveAddBtn.addEventListener("click", () => {
     if (!pendingDrawn) return;
     const g = pendingDrawn;
-    const name = nameInput.value.trim() || "직접 추가한 횡단보도";
+    const isCar = g.signalType === "car";
+    const name = nameInput.value.trim() || (isCar ? "직접 등록한 차량 신호" : "직접 추가한 횡단보도");
     const nr = Number(redInput.value);
     const ng = Number(greenInput.value);
     const cw = {
       id: "custom_" + Date.now(),
       name,
-      dong: "직접 그림",
+      dong: isCar ? "직접 등록 (차량)" : "직접 등록 (보행)",
+      signalType: isCar ? "car" : "ped",
       hasSignal: true,
       isIntersection: true,
       angle: g.angle,
@@ -146,7 +173,7 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
       lat: Number(g.lat.toFixed(6)),
       lon: Number(g.lng.toFixed(6)),
       dist: 0,
-      length: g.lengthNum.toFixed(1) + "m",
+      length: isCar ? "" : g.lengthNum.toFixed(1) + "m",
       red: nr >= 10 && nr <= 300 ? nr : null,
       green: ng >= 5 && ng <= 180 ? ng : null,
       custom: true,
@@ -158,7 +185,7 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
     greenInput.value = "";
     addModal.classList.remove("open");
     stopDrawMode();
-    showToast("새 횡단보도를 저장했어요");
+    showToast(isCar ? "새 차량 신호를 등록했어요" : "새 횡단보도를 등록했어요");
     if (onFinished) onFinished(cw.id);
   });
 

@@ -65,13 +65,14 @@ function updateModeButtons() {
 
 function updateContextDock() {
   const inAnyangPed = store.activeRegions.anyang && store.signalMode === "ped" && store.zoomLevel <= 5;
+  const canAddNationwide = store.zoomLevel <= 4;
   const hiddenCount = loadHiddenSet().size;
   const btnInter = document.getElementById("btnInterFilter");
   const btnAdd = document.getElementById("btnOpenAdd");
   const btnReset = document.getElementById("btnResetHidden");
 
   if (btnInter) btnInter.hidden = !inAnyangPed;
-  if (btnAdd) btnAdd.hidden = !inAnyangPed;
+  if (btnAdd) btnAdd.hidden = !canAddNationwide;
   if (btnReset) btnReset.hidden = !(inAnyangPed && hiddenCount > 0);
 }
 

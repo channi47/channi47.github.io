@@ -115,8 +115,10 @@ test("Cycle learning (EMA + yellow protection) and learned prediction fallback",
   const slot = getTodSlot(base);
   assert.equal(slot, "day");
 
-  // 1) Initial observation: red with 6s remaining
+  // 1) Initial observation: red with 6s remaining (no full cycle yet, but countdown is active!)
   let { snapshot } = updateLearnedSnapshot(null, { et_ped: { phase: "red", sec: 6 } }, base, slot);
+  assert.equal(isUsableLearnedSnapshot(snapshot, base + 2_000), true); // 4s left -> 0 API calls!
+  assert.equal(isUsableLearnedSnapshot(snapshot, base + 8_000), false); // expired -> needs 1 fetch to learn!
   // 2) 10s later (4s into green): green has 26s remaining -> true green = 26 + (10 - 6) = 30s
   ({ snapshot } = updateLearnedSnapshot(snapshot, { et_ped: { phase: "green", sec: 26 } }, base + 10_000, slot));
   assert.equal(snapshot.dirs.et_ped.greenSec, 30);

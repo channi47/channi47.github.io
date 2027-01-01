@@ -326,8 +326,23 @@ export function startFirebaseSync() {
           return;
         }
         const parts = msg.path.split("/").filter(Boolean);
-        // Ignore learned_cycles stream events here; handled by learned cache
-        if (parts[0] === "learned_cycles" || parts[0] === "state") return;
+        // Live cross-device sync for learned_cycles/{region}/{id}/{slot}
+        if (parts[0] === "learned_cycles") {
+          const curSlot = getTodSlot();
+          if (parts.length === 4 && parts[3] === curSlot && msg.data && msg.data.dirs) {
+            const key = parts[1] + ":" + parts[2];
+            store.learnedMem[key] = msg.data;
+            persistLearnedToLocal();
+            store.emit(parts[1] + ":updated", { id: parts[2], fromLearned: true });
+          } else if (parts.length === 3 && msg.data && msg.data[curSlot] && msg.data[curSlot].dirs) {
+            const key = parts[1] + ":" + parts[2];
+            store.learnedMem[key] = msg.data[curSlot];
+            persistLearnedToLocal();
+            store.emit(parts[1] + ":updated", { id: parts[2], fromLearned: true });
+          }
+          return;
+        }
+        if (parts[0] === "state") return;
 
         if (parts.length === 1) {
           fbState[parts[0]] = msg.data || {};
@@ -358,7 +373,41 @@ export function startFirebaseSync() {
   }
 }
 
-// ===== Learned Cycles (Clean path + Legacy /state/state/ read fallback) =====
+// ===== Learned Cycles (Clean path + Legacy /state/state/ read fallback + localStorage cache) =====
+
+const LS_LEARNED_CACHE = "sig_v2_learned_cache";
+let seoulPreloadPromise = null;
+
+function hydrateLearnedFromLocal() {
+  const cached = readLS(LS_LEARNED_CACHE, null);
+  if (!cached || typeof cached !== "object") return;
+  const slot = getTodSlot();
+  const now = Date.now();
+  for (const [k, rec] of Object.entries(cached)) {
+    if (rec && rec.slot === slot && rec.dirs && (now - (rec.at || 0)) < LEARNED_TTL_MS) {
+      if (!store.learnedMem[k] || (rec.at || 0) > (store.learnedMem[k].at || 0)) {
+        store.learnedMem[k] = rec;
+      }
+    }
+  }
+}
+
+function persistLearnedToLocal() {
+  try {
+    const slot = getTodSlot();
+    const now = Date.now();
+    const pruned = {};
+    for (const [k, rec] of Object.entries(store.learnedMem)) {
+      if (rec && rec.slot === slot && rec.dirs && (now - (rec.at || 0)) < LEARNED_TTL_MS) {
+        pruned[k] = rec;
+      }
+    }
+    localStorage.setItem(LS_LEARNED_CACHE, JSON.stringify(pruned));
+  } catch {}
+}
+
+// Hydrate immediately at module import so page reloads have zero-latency access to learned signals!
+hydrateLearnedFromLocal();
 
 function learnedUrl(region, id, slot) {
   return FB_STATE_BASE + "/learned_cycles/" + encodeURIComponent(region) + "/" + encodeURIComponent(id) + "/" + slot + ".json";
@@ -375,6 +424,7 @@ export function saveLearnedSnapshot(region, id, dirMap) {
   const prev = store.learnedMem[key];
   const { snapshot, changed } = updateLearnedSnapshot(prev, dirMap, now, slot);
   store.learnedMem[key] = snapshot;
+  persistLearnedToLocal();
   if (changed) {
     fetch(learnedUrl(region, id, slot), {
       method: "PUT",
@@ -397,6 +447,7 @@ export async function loadLearnedSnapshot(region, id) {
       const data = await r.json();
       if (data && data.slot === slot && data.dirs) {
         store.learnedMem[key] = data;
+        persistLearnedToLocal();
         return data;
       }
     } catch {}
@@ -404,33 +455,45 @@ export async function loadLearnedSnapshot(region, id) {
   return null;
 }
 
-export async function preloadAllLearnedSeoul() {
-  if (seoulLearnedPreloaded) return;
-  seoulLearnedPreloaded = true;
+export function preloadAllLearnedSeoul() {
+  if (seoulPreloadPromise) return seoulPreloadPromise;
   const slot = getTodSlot();
   const urls = [
     FB_STATE_BASE + "/learned_cycles/seoul.json",
     FB_STATE_BASE + "/state/learned_cycles/seoul.json",
   ];
-  try {
-    const results = await Promise.allSettled(
-      urls.map(u => fetch(u).then(r => (r.ok ? r.json() : null)).catch(() => null))
-    );
-    let cnt = 0;
-    for (const res of results) {
-      const tree = res.status === "fulfilled" ? res.value : null;
-      if (!tree || typeof tree !== "object") continue;
-      for (const [id, bySlot] of Object.entries(tree)) {
-        const rec = bySlot && bySlot[slot];
-        if (!rec || !rec.dirs) continue;
-        const key = "seoul:" + id;
-        const existing = store.learnedMem[key];
-        if (!existing || (rec.at || 0) > (existing.at || 0)) {
-          store.learnedMem[key] = rec;
-          cnt++;
+  seoulPreloadPromise = (async () => {
+    try {
+      const results = await Promise.allSettled(
+        urls.map(u => fetch(u).then(r => (r.ok ? r.json() : null)).catch(() => null))
+      );
+      let cnt = 0;
+      for (const res of results) {
+        const tree = res.status === "fulfilled" ? res.value : null;
+        if (!tree || typeof tree !== "object") continue;
+        for (const [id, bySlot] of Object.entries(tree)) {
+          const rec = bySlot && bySlot[slot];
+          if (!rec || !rec.dirs) continue;
+          const key = "seoul:" + id;
+          const existing = store.learnedMem[key];
+          if (!existing || (rec.at || 0) > (existing.at || 0)) {
+            store.learnedMem[key] = rec;
+            cnt++;
+          }
         }
       }
+      seoulLearnedPreloaded = true;
+      if (cnt > 0) {
+        persistLearnedToLocal();
+        store.emit("seoul:updated");
+      }
+    } catch {
+      seoulLearnedPreloaded = true;
     }
-    if (cnt > 0) store.emit("seoul:updated");
-  } catch {}
+  })();
+  return seoulPreloadPromise;
+}
+
+export function isSeoulLearnedPreloaded() {
+  return seoulLearnedPreloaded;
 }

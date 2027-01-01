@@ -201,7 +201,7 @@ export function updateLearnedSnapshot(prevSnapshot, dirMap, now = Date.now(), sl
     }
 
     nextDirs[dk] = entry;
-    if (!p.at || (now - p.at) > 5 * 60 * 1000) changed = true;
+    if (!p.at || (now - p.at) > 15 * 1000) changed = true;
   }
 
   return {
@@ -211,13 +211,33 @@ export function updateLearnedSnapshot(prevSnapshot, dirMap, now = Date.now(), sl
 }
 
 /**
- * Check if a learned snapshot is valid for the current TOD slot and TTL and has at least one full cycle.
+ * Check if a learned snapshot has at least one direction with a complete green+red cycle within TTL.
+ */
+export function hasFullLearnedCycle(rec, now = Date.now(), ttlMs = LEARNED_TTL_MS) {
+  if (!rec || !rec.dirs || !rec.at) return false;
+  if (rec.slot !== getTodSlot(now)) return false;
+  if ((now - rec.at) >= ttlMs) return false;
+  return Object.values(rec.dirs).some(d => d && d.greenSec >= 5 && d.redSec >= 5);
+}
+
+/**
+ * Check if a learned snapshot can serve live countdowns right now with 0 API calls:
+ * - Either a full cycle (greenSec + redSec) learned within the 4h TOD slot TTL, OR
+ * - A recently fetched snapshot whose remaining countdown hasn't reached 0 yet.
  */
 export function isUsableLearnedSnapshot(rec, now = Date.now(), ttlMs = LEARNED_TTL_MS) {
   if (!rec || !rec.dirs || !rec.at) return false;
   if (rec.slot !== getTodSlot(now)) return false;
   if ((now - rec.at) >= ttlMs) return false;
-  return Object.values(rec.dirs).some(d => d && d.greenSec >= 5 && d.redSec >= 5);
+  return Object.values(rec.dirs).some(d => {
+    if (!d) return false;
+    if (d.greenSec >= 5 && d.redSec >= 5) return true;
+    if (d.remSec != null && d.at) {
+      const rem = d.remSec - (now - d.at) / 1000;
+      return rem > 1;
+    }
+    return false;
+  });
 }
 
 const SEOUL_KINDS = [

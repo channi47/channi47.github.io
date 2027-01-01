@@ -2,6 +2,7 @@ import { DIRS, PHASE_COLORS, REGIONS } from "../config.js";
 import {
   getCwGeometry,
   getManualStateForCw,
+  isSeoulLearnedPreloaded,
   loadHiddenSet,
 } from "../api/firebase.js";
 import {
@@ -276,7 +277,7 @@ function pickSummaryColor(signals, isPedMode) {
 // ===== Anyang Rendering =====
 
 function renderAnyangViewport(map, sw, ne, lv, now) {
-  if (store.signalMode !== "ped" || lv >= 6) {
+  if (lv >= 6) {
     clearAnyangOverlays();
     return;
   }
@@ -286,6 +287,8 @@ function renderAnyangViewport(map, sw, ne, lv, now) {
   for (const cw of store.allCrosswalks) {
     if (!cw.lat || !cw.lon || hidden.has(cw.id)) continue;
     if (cw.hasSignal === false && !cw.custom) continue;
+    const cwMode = cw.signalType === "car" ? "car" : "ped";
+    if (cwMode !== store.signalMode) continue;
     if (store.onlyIntersections && cw.isIntersection === false && !cw.custom) continue;
 
     const p = getCwGeometry(cw);
@@ -300,10 +303,11 @@ function renderAnyangViewport(map, sw, ne, lv, now) {
     const hasTimer = !!(st.anchor && st.hasCycle && st.remaining != null);
     const soon = hasTimer && st.remaining <= 5;
     const isDot = lv === 5;
-    const stateKey = [lv, phase, hasTimer ? fmtMMSS(st.remaining) : "", isSel ? 1 : 0, soon ? 1 : 0].join("|");
+    const isCarCustom = cwMode === "car";
+    const stateKey = [lv, cwMode, phase, hasTimer ? fmtMMSS(st.remaining) : "", isSel ? 1 : 0, soon ? 1 : 0].join("|");
 
     let o = anyangOverlays[cw.id];
-    if (!o || o.isDot !== isDot || o.hasTimer !== hasTimer) {
+    if (!o || o.isDot !== isDot || o.hasTimer !== hasTimer || o.isCarCustom !== isCarCustom) {
       if (o) {
         o.pin.setMap(null);
         if (o.zebraBg) o.zebraBg.setMap(null);
@@ -312,7 +316,7 @@ function renderAnyangViewport(map, sw, ne, lv, now) {
 
       let zebraBg = null;
       let zebraDash = null;
-      if (!isDot) {
+      if (!isDot && !isCarCustom) {
         const path = anyangZebraPath(cw);
         const pc = PHASE_COLORS[phase];
         zebraBg = new kakao.maps.Polyline({
@@ -355,11 +359,11 @@ function renderAnyangViewport(map, sw, ne, lv, now) {
         position: new kakao.maps.LatLng(p.lat, p.lng),
         content: wrap,
         xAnchor: 0.5,
-        yAnchor: (!isDot && hasTimer) ? 1.45 : 0.5,
-        zIndex: isSel ? 22 : (hasTimer ? 12 : 6),
+        yAnchor: (!isDot && hasTimer && !isCarCustom) ? 1.45 : 0.5,
+        zIndex: isSel ? 24 : (hasTimer ? 16 : 8),
       });
       pin.setMap(map);
-      o = { pin, el: wrap, zebraBg, zebraDash, isDot, hasTimer, lastKey: "" };
+      o = { pin, el: wrap, zebraBg, zebraDash, isDot, hasTimer, isCarCustom, lastKey: "" };
       anyangOverlays[cw.id] = o;
     }
 
@@ -368,7 +372,16 @@ function renderAnyangViewport(map, sw, ne, lv, now) {
       o.el.className = "cw-hit" + (isSel ? " selected" : "");
       if (isDot) {
         const col = PHASE_COLORS[phase].main;
-        o.el.innerHTML = '<span class="map-dot ped" style="background:' + col + ';"></span>';
+        o.el.innerHTML = '<span class="map-dot ' + cwMode + '" style="background:' + col + ';border-radius:' + (isCarCustom ? "3px" : "50%") + ';"></span>';
+      } else if (isCarCustom) {
+        const col = PHASE_COLORS[phase].main;
+        o.el.innerHTML =
+          '<span class="sig-node-btn car-pill' + (hasTimer ? " live" : "") + (isSel ? " selected" : "") + '" style="transform:none;">' +
+            '<span class="car-pill-item" style="color:' + col + ';">' +
+              arrowSvg("straight", 0, col) +
+              (hasTimer ? '<span>' + Math.max(0, Math.round(st.remaining)) + '</span>' : '') +
+            '</span>' +
+          '</span>';
       } else if (hasTimer) {
         o.el.innerHTML =
           '<span class="cw-pill ' + phase + (soon ? " soon" : "") + '">' +
@@ -392,7 +405,7 @@ function renderAnyangViewport(map, sw, ne, lv, now) {
           zIndex: isSel ? 9 : 5,
         });
       }
-      o.pin.setZIndex(isSel ? 22 : (hasTimer ? 12 : 6));
+      o.pin.setZIndex(isSel ? 24 : (hasTimer ? 16 : 8));
     }
   }
 
@@ -438,7 +451,18 @@ function renderSeoulViewport(map, sw, ne, lv, now) {
     for (let i = 0; i < claimedMids.length; i++) {
       const dy = (lat - claimedMids[i][0]) * 111320;
       const dx = (lng - claimedMids[i][1]) * cosLatM;
-      if (dy * dy + dx * dx < 256) return true; // 16m global dedup
+      if (dy * dy + dx * dx < 256) return true; // 16m global dedup for ped stripes
+    }
+    return false;
+  };
+
+  const claimedCarCenters = [];
+  const isNearCarCenter = (lat, lng) => {
+    const cosLatM = 111320 * Math.cos(lat * Math.PI / 180);
+    for (let i = 0; i < claimedCarCenters.length; i++) {
+      const dy = (lat - claimedCarCenters[i][0]) * 111320;
+      const dx = (lng - claimedCarCenters[i][1]) * cosLatM;
+      if (dy * dy + dx * dx < 1024) return true; // 32m dedup for vehicle intersection pills (prevents 연등 overlap)
     }
     return false;
   };
@@ -448,8 +472,19 @@ function renderSeoulViewport(map, sw, ne, lv, now) {
 
   for (const { ix, extracted } of inView) {
     const id = String(ix.id);
-    activeIds.add(id);
     const isSel = isSelected("seoul", id);
+
+    // In vehicle mode (lv <= 4), hide secondary/연등 intersection pills within 32m of a higher-priority pill
+    if (!isPed && lv <= 4 && !isSel) {
+      if (isNearCarCenter(ix.lat, ix.lng)) {
+        if (seoulCenterOverlays[id]) seoulCenterOverlays[id].ov.setMap(null);
+        clearSeoulDirEntry(id);
+        continue;
+      }
+      claimedCarCenters.push([ix.lat, ix.lng]);
+    }
+
+    activeIds.add(id);
 
     // Ensure center overlay exists
     if (!seoulCenterOverlays[id]) {
@@ -467,7 +502,7 @@ function renderSeoulViewport(map, sw, ne, lv, now) {
         content: el,
         xAnchor: 0,
         yAnchor: 0,
-        zIndex: 19,
+        zIndex: 14,
       });
       seoulCenterOverlays[id] = { ov, el, ix, lastKey: "" };
     }
@@ -476,6 +511,10 @@ function renderSeoulViewport(map, sw, ne, lv, now) {
     const summary = pickSummaryColor(extracted.signals, isPed);
     const isLearned = extracted.source === "learned";
     const carHtml = !isPed ? buildCarPillHtml(extracted.signals) : "";
+    const manualFallback = !extracted.hasData
+      ? getManualStateForCw({ id: "seoul_" + id }, now)
+      : null;
+    const hasManual = !!(manualFallback && manualFallback.anchor);
 
     let drawnDirs = 0;
     if (lv <= 4 && isPed && ix.dirs) {
@@ -604,36 +643,46 @@ function renderSeoulViewport(map, sw, ne, lv, now) {
       continue;
     }
 
-    // Show center pill / dot
-    const centerKey = [lv, isPed ? "ped" : "car", summary.phase, summary.sec ?? "", carHtml, isSel ? 1 : 0, isLearned ? 1 : 0].join("|");
+    // Show center pill / dot (with optional manual fallback if user calibrated an unsupported Seoul intersection)
+    const effPhase = summary.phase !== "unset" ? summary.phase : (hasManual ? manualFallback.phase : "unset");
+    const effSec = summary.phase !== "unset" ? summary.sec : (hasManual && manualFallback.remaining != null ? Math.round(manualFallback.remaining) : null);
+    const centerKey = [lv, isPed ? "ped" : "car", effPhase, effSec ?? "", carHtml, isSel ? 1 : 0, isLearned ? 1 : 0, hasManual ? 1 : 0].join("|");
     if (centerEntry.lastKey !== centerKey) {
       centerEntry.lastKey = centerKey;
+      const tierZ = isSel ? 26 : (extracted.source === "live" ? 20 : (isLearned || hasManual ? 17 : 12));
       if (lv === 5) {
-        const col = PHASE_COLORS[summary.phase].main;
+        const col = PHASE_COLORS[effPhase].main;
         centerEntry.el.className = "sig-node-btn dot" + (isPed ? " ped" : " car") + (isSel ? " selected" : "");
         centerEntry.el.style.background = col;
         centerEntry.el.innerHTML = "";
       } else if (isPed) {
         centerEntry.el.style.background = "";
-        const hasSig = summary.phase !== "unset";
+        const hasSig = effPhase !== "unset";
         centerEntry.el.className =
           "sig-node-btn ped-pill " +
-          summary.phase +
+          effPhase +
           (isSel ? " selected" : "") +
           (isLearned && hasSig ? " learned" : "");
-        centerEntry.el.textContent = hasSig ? fmtSec(summary.sec) : "";
+        centerEntry.el.textContent = hasSig ? fmtSec(effSec) : "";
       } else {
         centerEntry.el.style.background = "";
+        const manualCarHtml = !carHtml && hasManual
+          ? '<span class="car-pill-item" style="color:' + PHASE_COLORS[effPhase].main + ';">' +
+              arrowSvg("straight", 0, PHASE_COLORS[effPhase].main) +
+              (effSec !== null ? '<span>' + effSec + '</span>' : '') +
+            '</span>'
+          : "";
+        const finalCarHtml = carHtml || manualCarHtml;
         centerEntry.el.className =
           "sig-node-btn car-pill" +
-          (carHtml ? " live" : "") +
+          (finalCarHtml ? " live" : "") +
           (isSel ? " selected" : "") +
           (isLearned && carHtml ? " learned" : "");
         centerEntry.el.innerHTML =
-          carHtml ||
+          finalCarHtml ||
           '<span class="car-pill-item" style="color:#94a3b8;">' + arrowSvg("straight", 0, "#94a3b8") + '</span>';
       }
-      centerEntry.ov.setZIndex(isSel ? 24 : 19);
+      centerEntry.ov.setZIndex(tierZ);
     }
     if (!centerEntry.ov.getMap()) centerEntry.ov.setMap(map);
   }
@@ -760,7 +809,7 @@ export function syncViewport({ fromTick = false } = {}) {
   if (!fromTick) {
     if (inUlsan !== prevUlsan) setUlsanPolling(inUlsan);
     if (inSeoul && !prevSeoul) {
-      activateSeoulRegion().then(() => syncViewport({ fromTick: true }));
+      activateSeoulRegion().then(() => syncViewport({ fromTick: false }));
     }
     if (inUlsan !== prevUlsan || inSeoul !== prevSeoul || inAnyang !== prevAnyang) {
       store.emit("regions:changed", store.activeRegions);
@@ -847,8 +896,9 @@ export function syncViewport({ fromTick = false } = {}) {
   renderSeoulViewport(map, sw, ne, lv, now);
   renderUlsanViewport(map, sw, ne, lv, now);
 
-  // Smart Seoul auto-fetch on zoomed-in idle: nearest 3 uncalibrated intersections to viewport center
-  if (!fromTick && inSeoul && lv <= 3 && store.seoulMap.length) {
+  // Smart Seoul auto-fetch on zoomed-in idle: ONLY after Firebase learned preload finishes,
+  // and skip any intersection that already has a live cache OR an active learned/shared snapshot!
+  if (!fromTick && inSeoul && lv <= 3 && store.seoulMap.length && isSeoulLearnedPreloaded()) {
     const center = map.getCenter();
     const cLat = center.getLat(), cLng = center.getLng();
     const candidates = [];

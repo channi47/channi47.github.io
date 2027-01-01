@@ -200,12 +200,9 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
     seoulPollTimer = null;
 
     if (region === "seoul") {
+      // Reuses shared Firebase/localStorage snapshot with 0 API calls if active;
+      // 0s transition auto-refresh in relay.js handles cycle learning automatically.
       fetchSeoulLive(id, { force: false });
-      seoulPollTimer = setInterval(() => {
-        if (store.selected && store.selected.region === "seoul" && String(store.selected.id) === String(id)) {
-          fetchSeoulLive(id, { force: false });
-        }
-      }, SEOUL_SHEET_POLL_MS);
     } else if (region === "ulsan" && !Object.keys(store.ulsanLive).length) {
       pollUlsanLive({ force: true });
     }
@@ -323,13 +320,46 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
     lastRenderKey = domKey;
 
     if (!extracted.hasData) {
+      const manualKey = meta.region + "_" + meta.id;
+      const manualSt = getManualStateForCw({ id: manualKey }, now);
+      if (manualSt.anchor || store.selected.manualOverride) {
+        // Render full community manual LED + quick sync + 3-step stopwatch right inside this sheet!
+        renderAnyangSheet(
+          {
+            region: meta.region,
+            id: manualKey,
+            name: meta.name,
+            lat: meta.lat,
+            lng: meta.lng,
+            item: {
+              id: manualKey,
+              name: meta.name,
+              dong: rg.fullName + " (직접 보정)",
+              isIntersection: true,
+              signalType: store.signalMode,
+              custom: true,
+              isFallback: true,
+            },
+          },
+          now,
+          forceDom
+        );
+        return;
+      }
+
       const noLiveItem = isSeoul && store.seoulLive[meta.id] && store.seoulLive[meta.id].item === null;
       bodyEl.innerHTML =
         '<div class="sh-empty">' +
           (noLiveItem
-            ? '이 교차로는 현재 실시간 신호 데이터가 제공되지 않아요.'
+            ? '<div>이 교차로는 공공 실시간 API가 제공되지 않아요.<br>직접 신호를 측정해 모든 기기와 공유할 수 있어요.</div>' +
+              '<button type="button" class="btn primary" id="shManualFallbackBtn" style="margin-top:6px;max-width:240px;">⚙ 직접 측정해서 공유하기</button>'
             : '<div class="sh-spinner"></div><div>실시간 신호 정보를 불러오는 중…</div>') +
         '</div>';
+      bodyEl.querySelector("#shManualFallbackBtn")?.addEventListener("click", () => {
+        store.selected.manualOverride = true;
+        manageOpen = true;
+        render(Date.now(), true);
+      });
       return;
     }
 
