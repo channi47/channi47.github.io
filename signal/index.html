@@ -2892,9 +2892,32 @@
         renderClusters(allPts, false);
         return;
       }
+      if (inU && !inS && lv < 6 && signalMode === "ped") {
+        // 울산에만 확대 진입 시(보행 신호 0곳) 자동으로 차량 모드 표시
+        signalMode = "car";
+        const bPed = document.getElementById("btnModePed");
+        const bCar = document.getElementById("btnModeCar");
+        if (bPed) bPed.classList.remove("active");
+        if (bCar) bCar.classList.add("active");
+      }
       clearClusterOverlays();
       if (inU) renderUlsanOverlays();
-      if (inS) renderSeoulOverlays();
+      if (inS) {
+        renderSeoulOverlays();
+        // 크게 확대(lv <= 3) 시 화면 안 최대 4곳 자동 조회 (30분 Firebase 학습본 우선, 쿼터 절약)
+        if (lv <= 3 && seoulMap.length) {
+          let autoCnt = 0;
+          for (const ix of seoulMap) {
+            if (autoCnt >= 4) break;
+            if (ix.lat >= sw.getLat() && ix.lat <= ne.getLat() && ix.lng >= sw.getLng() && ix.lng <= ne.getLng()) {
+              if (!seoulLive[ix.id]) {
+                fetchSeoulLive(ix.id, false);
+                autoCnt++;
+              }
+            }
+          }
+        }
+      }
       rebuildOverlays();
     }
     kakao.maps.event.addListener(map, "idle", syncViewportRegions);
