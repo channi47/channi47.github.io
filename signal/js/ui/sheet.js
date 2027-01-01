@@ -1123,6 +1123,12 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
       close();
       return;
     }
+    if (meta.isApiRegion && (viewMode === "measure" || viewMode === "fix")) {
+      const ext = meta.region === "seoul"
+        ? extractSeoulSignals(store.seoulLive[meta.id], store.learnedMem["seoul:" + meta.id], now)
+        : extractUlsanSignals(store.ulsanLive[meta.id], store.ulsanPrevLive[meta.id], store.ulsanFetchedAt, store.learnedMem["ulsan:" + meta.id], now);
+      if (ext.hasData) viewMode = "main";
+    }
     if (viewMode === "measure") {
       lastRenderKey = "";
       renderMeasureWizard(meta, now);
