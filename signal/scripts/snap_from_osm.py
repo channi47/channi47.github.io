@@ -263,7 +263,14 @@ def snap_dataset(json_path, label):
                     best_rd = r
 
             if best_rd:
-                p1, p2 = make_perpendicular_stripe(best_rd["lat"], best_rd["lng"], best_rd["ux"], best_rd["uy"])
+                # Project 15m outward from intersection center along road axis (towards road midpoint)
+                cos_lat_m = 111320.0 * math.cos(math.radians(ilat))
+                dx_r = (best_rd["lng"] - ilng) * cos_lat_m
+                dy_r = (best_rd["lat"] - ilat) * 111320.0
+                sign = 1.0 if (dx_r * best_rd["ux"] + dy_r * best_rd["uy"]) >= 0 else -1.0
+                c_lat = ilat + (sign * best_rd["uy"] * 15.0) / 111320.0
+                c_lng = ilng + (sign * best_rd["ux"] * 15.0) / cos_lat_m
+                p1, p2 = make_perpendicular_stripe(c_lat, c_lng, best_rd["ux"], best_rd["uy"])
                 dirs[dk] = {"p1": p1, "p2": p2, "src": "road"}
                 snapped_road += 1
 

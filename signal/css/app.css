@@ -121,6 +121,7 @@ button:focus-visible, input:focus-visible {
 /* Search Box */
 .search-wrap {
   position: relative;
+  z-index: 65;
   flex: 1;
   min-width: 0;
   pointer-events: auto;
@@ -823,7 +824,7 @@ body.draw-open .map-bottom {
   bottom: calc(8px + env(safe-area-inset-bottom));
   z-index: 50;
   max-width: 480px;
-  max-height: 68dvh;
+  max-height: calc(100dvh - 76px - env(safe-area-inset-bottom));
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -843,16 +844,20 @@ body.draw-open .map-bottom {
   pointer-events: auto;
 }
 
+body.search-open .inline-banner {
+  display: none !important;
+}
+
 @media (max-width: 767px) {
   .signal-sheet .icon-btn { width: 38px; height: 38px; }
-  .signal-sheet .sh-body { padding: 10px 12px 12px; gap: 9px; }
+  .signal-sheet .sh-body { padding: 10px 12px calc(18px + env(safe-area-inset-bottom)); gap: 9px; }
   .signal-sheet .led-hero { padding: 10px 12px; gap: 8px; }
   .signal-sheet .led-lamp-box { width: 52px; height: 60px; }
   .signal-sheet .led-svg { width: 38px; height: 46px; }
   .signal-sheet .led-digits { font-size: 36px; }
   .signal-sheet .compass-cell,
-  .signal-sheet .compass-center { min-height: 50px; padding: 5px; }
-  .signal-sheet .cc-sig-btn { padding: 4px 5px; font-size: 10.5px; }
+  .signal-sheet .compass-center { min-height: 48px; padding: 5px; }
+  .signal-sheet .cc-sig-btn { padding: 3.5px 5px; font-size: 10.5px; }
 }
 
 @media (min-width: 768px) {

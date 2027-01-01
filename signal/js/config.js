@@ -108,6 +108,6 @@ export const LS_KEYS = {
 
 export const DATA_URLS = {
   anyang: "crosswalks.json",
-  seoul: "seoul_intersections.json?v=clean1",
-  ulsan: "ulsan_intersections.json?v=clean1",
+  seoul: "seoul_intersections.json?v=clean2",
+  ulsan: "ulsan_intersections.json?v=clean2",
 };

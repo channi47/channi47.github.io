@@ -46,19 +46,35 @@ def fix_road_vector(ix_lat, ix_lng, p1, p2):
     if olen <= 1.0 or slen <= 1.0:
         return round_pt(p1), round_pt(p2), False
 
+    changed = False
+    # Clamp road crosswalk distance from intersection center to realistic [10m..20m] (target 15m)
+    if olen < 8.0 or olen > 22.0:
+        ux, uy = ox / olen, oy / olen
+        target_d = 15.0
+        mid_lat = ix_lat + (uy * target_d) / 111320.0
+        mid_lng = ix_lng + (ux * target_d) / cos_lat_m
+        ox, oy, olen = ux * target_d, uy * target_d, target_d
+        changed = True
+
     cos_a = abs(ox * sx + oy * sy) / (olen * slen)
-    if cos_a <= 0.5:
+    if cos_a <= 0.5 and not changed:
         return round_pt(p1), round_pt(p2), False
 
-    # Build perpendicular unit vector to outward approach vector
-    px = -oy / olen
-    py = ox / olen
-    half_m = max(5.0, min(9.0, slen / 2.0))
+    if cos_a > 0.5:
+        # Build perpendicular unit vector to outward approach vector
+        px = -oy / olen
+        py = ox / olen
+        changed = True
+    else:
+        px = sx / slen
+        py = sy / slen
+
+    half_m = max(5.0, min(8.0, slen / 2.0))
     dlat = (py * half_m) / 111320.0
     dlng = (px * half_m) / cos_lat_m
     np1 = [round(mid_lat - dlat, 6), round(mid_lng - dlng, 6)]
     np2 = [round(mid_lat + dlat, 6), round(mid_lng + dlng, 6)]
-    return np1, np2, True
+    return np1, np2, changed
 
 
 def clean_dataset(path):
@@ -111,6 +127,9 @@ def clean_dataset(path):
             src = v.get("src", "road")
             p1 = round_pt(v["p1"])
             p2 = round_pt(v["p2"])
+            was_fixed = False
+            if src != "osm":
+                p1, p2, was_fixed = fix_road_vector(new_ix["lat"], new_ix["lng"], p1, p2)
             mid_lat = (p1[0] + p2[0]) / 2.0
             mid_lng = (p1[1] + p2[1]) / 2.0
 
@@ -127,14 +146,11 @@ def clean_dataset(path):
                 aliased_dirs += 1
             else:
                 if src != "osm":
-                    p1, p2, was_fixed = fix_road_vector(new_ix["lat"], new_ix["lng"], p1, p2)
                     if was_fixed:
                         fixed_vectors += 1
                     road_kept += 1
                 else:
                     osm_kept += 1
-                mid_lat = (p1[0] + p2[0]) / 2.0
-                mid_lng = (p1[1] + p2[1]) / 2.0
                 new_dirs[k] = {"p1": p1, "p2": p2, "src": src}
                 canonical.append((k, p1, p2, mid_lat, mid_lng, src))
 

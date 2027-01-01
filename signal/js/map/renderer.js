@@ -425,6 +425,7 @@ function renderAnyangViewport(map, sw, ne, lv, now) {
       delete anyangOverlays[id];
     }
   }
+  return activeIds.size;
 }
 
 // ===== Seoul Rendering (Live + Learned Cycles + OSM Stripes + 16m Dedup) =====
@@ -555,15 +556,23 @@ function renderSeoulViewport(map, sw, ne, lv, now) {
         if (s.isPed) pedByDir.set(s.dirKey, s);
       }
 
+      const hasAnyOsm = DIRS.some(d => {
+        const g = resolveDirGeometry(ix, d.k);
+        return g && g.src === "osm";
+      });
+
       const cands = [];
       for (const d of DIRS) {
         const geom = resolveDirGeometry(ix, d.k);
-        if (!geom || geom.src !== "osm") continue; // Verified OSM crosswalks only — prevents misaligned stripes over buildings/alleys
+        if (!geom) continue;
         const sig = pedByDir.get(d.k) || null;
         if (geom.isAlias && !sig) continue; // Skip uncalibrated ref aliases
-        cands.push({ d, geom, sig, hasSig: !!sig, isCard: d.cardinal });
+        const isOsm = geom.src === "osm";
+        // Draw if: real OSM crosswalk, OR has live/learned pedestrian signal, OR cardinal road fallback (15m clamped) on OSM-less intersections
+        if (!isOsm && !sig && (hasAnyOsm || !d.cardinal)) continue;
+        cands.push({ d, geom, sig, hasSig: !!sig, isOsm, isCard: d.cardinal });
       }
-      cands.sort((a, b) => (Number(b.hasSig) - Number(a.hasSig)) || (Number(b.isCard) - Number(a.isCard)));
+      cands.sort((a, b) => (Number(b.hasSig) - Number(a.hasSig)) || (Number(b.isOsm) - Number(a.isOsm)) || (Number(b.isCard) - Number(a.isCard)));
 
       for (const c of cands) {
         const midLat = (c.geom.p1[0] + c.geom.p2[0]) / 2;
@@ -720,6 +729,7 @@ function renderSeoulViewport(map, sw, ne, lv, now) {
       clearSeoulDirEntry(id);
     }
   }
+  return activeIds.size;
 }
 
 // ===== Ulsan Rendering =====
@@ -808,6 +818,7 @@ function renderUlsanViewport(map, sw, ne, lv, now) {
       delete ulsanOverlays[id];
     }
   }
+  return activeIds.size;
 }
 
 // ===== Viewport Synchronization & Auto-Fetch =====
@@ -919,16 +930,12 @@ export function syncViewport({ fromTick = false } = {}) {
   }
 
   clearClusters();
-  renderAnyangViewport(map, sw, ne, lv, now);
-  renderSeoulViewport(map, sw, ne, lv, now);
-  renderUlsanViewport(map, sw, ne, lv, now);
+  const anyangCnt = renderAnyangViewport(map, sw, ne, lv, now) || 0;
+  const seoulCnt = renderSeoulViewport(map, sw, ne, lv, now) || 0;
+  const ulsanCnt = renderUlsanViewport(map, sw, ne, lv, now) || 0;
 
   if (onEmptyFilterCallback) {
-    const visibleTotal =
-      Object.keys(anyangOverlays).length +
-      Object.keys(seoulCenterOverlays).length +
-      Object.keys(seoulDirOverlays).length +
-      Object.keys(ulsanOverlays).length;
+    const visibleTotal = anyangCnt + seoulCnt + ulsanCnt;
     if (store.filterStatus !== "all" && visibleTotal === 0) {
       onEmptyFilterCallback(store.filterStatus);
     } else {

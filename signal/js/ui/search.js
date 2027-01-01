@@ -33,6 +33,7 @@ export function initSearchUI({ onSelectLocation, onEnsureDatasets }) {
   function setOpen(next) {
     open = next;
     panel.classList.toggle("open", open);
+    document.body.classList.toggle("search-open", open);
     if (open) {
       if (onEnsureDatasets) onEnsureDatasets();
       renderPanel();
