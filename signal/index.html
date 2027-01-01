@@ -2440,11 +2440,12 @@
       if (!ix) return;
       selectedLiveId = null;
       selectedSeoulId = id;
-      document.getElementById("lsName").textContent = ix.name || ("교차로 " + id);
+      document.getElementById("lsTitle").textContent = ix.name || ("교차로 " + id);
       const tb = document.getElementById("lsTypeBadge");
-      if (tb) { tb.textContent = "보행+차량"; tb.style.background = "rgba(43,227,109,0.16)"; tb.style.color = "#2be36d"; }
+      if (tb) { tb.textContent = "보행+차량"; tb.style.background = "rgba(43,227,109,0.16)"; tb.style.color = "#2be36d"; tb.style.borderColor = "rgba(43,227,109,0.4)"; }
       document.getElementById("lsMeta").textContent = "서울특별시 · T-Data 10381 실시간 (20초 갱신)";
       document.getElementById("liveSheet").classList.add("open");
+      renderSeoulSheetDirs(id);
       fetchSeoulLive(id);
       clearInterval(seoulPollTimer);
       seoulPollTimer = setInterval(() => { if (selectedSeoulId === id) fetchSeoulLive(id); }, 20000);
@@ -2454,8 +2455,12 @@
       const box = document.getElementById("lsDirs");
       const rec = seoulLive[id];
       if (!box) return;
-      if (!rec || !rec.item) {
-        box.innerHTML = '<div style="color:var(--text-dim);font-size:13px;text-align:center;padding:12px 0;">이 교차로는 현재 실시간 신호 데이터가 없어요.</div>';
+      if (!rec) {
+        box.innerHTML = '<div style="grid-column:1/-1;color:var(--text-dim);font-size:13px;text-align:center;padding:12px 0;">실시간 신호 불러오는 중…</div>';
+        return;
+      }
+      if (!rec.item) {
+        box.innerHTML = '<div style="grid-column:1/-1;color:var(--text-dim);font-size:13px;text-align:center;padding:12px 0;">이 교차로는 현재 실시간 신호 데이터가 없어요.</div>';
         return;
       }
       const item = rec.item;
