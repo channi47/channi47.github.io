@@ -70,14 +70,28 @@ export function initKakaoMap(container, { onIdle, onMapClick }) {
   return { map, deepLinkTarget };
 }
 
-export function panToLocation(lat, lng, lv = null) {
+export function panToLocation(lat, lng, lv = null, { forSheet = false } = {}) {
   if (!map) return;
+  let targetLat = lat;
   const ll = new kakao.maps.LatLng(lat, lng);
   if (lv != null && map.getLevel() !== lv) {
     map.setLevel(lv);
     map.setCenter(ll);
   } else {
     map.panTo(ll);
+  }
+
+  // On mobile viewports, shift center slightly south so the selected signal sits cleanly above the bottom sheet
+  if (forSheet && window.innerWidth < 768) {
+    const proj = map.getProjection();
+    if (proj) {
+      const pt = proj.containerPointFromCoords(new kakao.maps.LatLng(targetLat, lng));
+      if (pt) {
+        const offsetY = Math.round(window.innerHeight * 0.22);
+        const shifted = proj.coordsFromContainerPoint(new kakao.maps.Point(pt.x, pt.y + offsetY));
+        if (shifted) map.panTo(shifted);
+      }
+    }
   }
 }
 

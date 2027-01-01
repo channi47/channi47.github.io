@@ -143,7 +143,7 @@ function boot() {
       }
     }
     if (jump && Number.isFinite(lat) && Number.isFinite(lng)) {
-      panToLocation(lat, lng, 3);
+      panToLocation(lat, lng, 3, { forSheet: true });
     }
     sheetUI.open({ region, id, focusDirKey });
   }
