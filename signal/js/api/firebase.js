@@ -60,6 +60,45 @@ export function isCurrentUserBlocked() {
   return false;
 }
 
+let visitorStarted = false;
+let visitorHeartbeatTimer = null;
+
+function recordVisitorPresence(incrementVisit = false) {
+  if (typeof window === "undefined" || typeof fetch !== "function") return;
+  const who = getClientIdentity();
+  const now = Date.now();
+  let firstSeen = now;
+  let visits = 1;
+  try {
+    const savedFirst = Number(localStorage.getItem("sig_v2_first_seen"));
+    if (savedFirst > 1700000000000) firstSeen = savedFirst;
+    else localStorage.setItem("sig_v2_first_seen", String(now));
+
+    let curVisits = Number(localStorage.getItem("sig_v2_visits")) || 0;
+    if (incrementVisit && !sessionStorage.getItem("sig_v2_visit_counted")) {
+      curVisits += 1;
+      localStorage.setItem("sig_v2_visits", String(curVisits));
+      sessionStorage.setItem("sig_v2_visit_counted", "1");
+    }
+    visits = Math.max(1, curVisits || 1);
+  } catch {}
+
+  const entry = {
+    id: who.deviceId,
+    deviceLabel: who.deviceLabel,
+    ip: who.ip || null,
+    screen: window.innerWidth + "x" + window.innerHeight,
+    mode: store.signalMode || "ped",
+    lastTarget: store.selected?.name || null,
+    firstSeen,
+    lastSeen: now,
+    visits,
+  };
+  if (!fbState.visitors) fbState.visitors = {};
+  fbState.visitors[who.deviceId] = entry;
+  fbPut("visitors/" + encodeURIComponent(who.deviceId), entry);
+}
+
 (function fetchIpOnce() {
   if (cachedIp || typeof fetch !== "function") return;
   fetch("https://api64.ipify.org?format=json")
@@ -68,6 +107,7 @@ export function isCurrentUserBlocked() {
       if (j && j.ip) {
         cachedIp = String(j.ip);
         try { sessionStorage.setItem(SS_CLIENT_IP, cachedIp); } catch {}
+        if (visitorStarted) recordVisitorPresence(false);
       }
     })
     .catch(() => {});
@@ -106,6 +146,7 @@ let fbState = {
   audit_logs: {},
   blocked_devices: {},
   blocked_ips: {},
+  visitors: {},
 };
 let eventSource = null;
 let seoulLearnedPreloaded = false;
@@ -569,6 +610,17 @@ function setConnected(ok) {
 }
 
 export function startFirebaseSync() {
+  if (!visitorStarted) {
+    visitorStarted = true;
+    recordVisitorPresence(true);
+    clearInterval(visitorHeartbeatTimer);
+    visitorHeartbeatTimer = setInterval(() => {
+      if (!document.hidden) recordVisitorPresence(false);
+    }, 45000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) recordVisitorPresence(false);
+    });
+  }
   fetch(FB_STATE_BASE + ".json")
     .then(r => (r.ok ? r.json() : null))
     .then(data => {
@@ -585,6 +637,7 @@ export function startFirebaseSync() {
           audit_logs: {},
           blocked_devices: {},
           blocked_ips: {},
+          visitors: {},
           groups: {},
           tod: {},
           ...data,
@@ -606,7 +659,7 @@ export function startFirebaseSync() {
         if (!msg || msg.data === undefined) return;
         setConnected(true);
         if (msg.path === "/") {
-          fbState = { anchors: {}, cfgs: {}, positions: {}, custom: {}, hidden: {}, groups: {}, tod: {}, ...(msg.data || {}) };
+          fbState = { anchors: {}, cfgs: {}, positions: {}, custom: {}, hidden: {}, groups: {}, tod: {}, visitors: {}, ...(msg.data || {}) };
           applyFbMirror();
           return;
         }

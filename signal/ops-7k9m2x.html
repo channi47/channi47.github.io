@@ -8,8 +8,8 @@
   <title>신호등 운영 콘솔</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="css/tokens.css?v=20270101ac">
-  <link rel="stylesheet" href="css/admin.css?v=20270101ac">
+  <link rel="stylesheet" href="css/tokens.css?v=20270101ad">
+  <link rel="stylesheet" href="css/admin.css?v=20270101ad">
   <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=deb8841ffde644356d5eec94764ab0ea&autoload=false"></script>
 </head>
 <body>
@@ -23,6 +23,7 @@
         </div>
       </div>
       <div class="ah-right" id="ahUserBox" hidden>
+        <span class="ah-live-pill" id="ahOnlinePill"><span class="live-dot"></span>접속 중 <strong id="ahOnlineCount">0</strong>명</span>
         <span class="ah-uid" id="ahUserInfo"></span>
         <a href="ops-verify-7k9m2x.html" class="adm-btn ghost" style="text-decoration:none;">정확도 검증 ↗</a>
         <button type="button" class="adm-btn ghost" id="btnShowRules">규칙/UID</button>
@@ -69,28 +70,34 @@
       </form>
     </main>
 
-    <!-- Redesigned 4-Section Dashboard -->
+    <!-- Redesigned 5-Section Ops Dashboard -->
     <main id="dashSection" class="ops-layout" hidden>
       <aside class="ops-sidebar">
+        <div class="ops-nav-label">운영 메뉴</div>
         <nav class="ops-nav" role="tablist" aria-label="관리자 메뉴">
           <button type="button" class="ops-nav-btn active" data-section="inbox">
             <span class="on-title">제보함 관리</span>
             <span class="on-badge warn" id="navBadgeInbox">0</span>
           </button>
           <button type="button" class="ops-nav-btn" data-section="users">
-            <span class="on-title">사용자 관리</span>
-            <span class="on-badge" id="navBadgeUsers">0</span>
+            <span class="on-title">사용자 · 접속자</span>
+            <span class="on-badge sky" id="navBadgeUsers">0</span>
           </button>
           <button type="button" class="ops-nav-btn" data-section="map">
             <span class="on-title">지도 관제</span>
-            <span class="on-badge sky">MAP</span>
+            <span class="on-badge">MAP</span>
           </button>
-          <button type="button" class="ops-nav-btn" data-section="signals">
-            <span class="on-title">신호등 · 학습</span>
-            <span class="on-badge ok" id="navBadgeSignals">0</span>
+          <button type="button" class="ops-nav-btn" data-section="customs">
+            <span class="on-title">직접 등록 · 수동</span>
+            <span class="on-badge" id="navBadgeCustoms">0</span>
+          </button>
+          <button type="button" class="ops-nav-btn" data-section="learning">
+            <span class="on-title">학습 · API 관제</span>
+            <span class="on-badge ok" id="navBadgeLearning">0</span>
           </button>
         </nav>
 
+        <div class="ops-nav-label" style="margin-top:14px;">실시간 요약</div>
         <section class="stats-grid" id="statsGrid"></section>
       </aside>
 
@@ -206,6 +213,6 @@
   </div>
 
   <div id="admToast" class="adm-toast" role="status" aria-live="polite"></div>
-  <script type="module" src="js/admin.js?v=20270101ac"></script>
+  <script type="module" src="js/admin.js?v=20270101ad"></script>
 </body>
 </html>

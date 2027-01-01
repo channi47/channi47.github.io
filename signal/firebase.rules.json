@@ -94,6 +94,11 @@
       "resolved_reports": {
         ".write": "auth != null && auth.uid === 'REPLACE_WITH_YOUR_ADMIN_UID'"
       },
+      "visitors": {
+        "$devId": {
+          ".write": "newData.val() === null || (newData.hasChildren(['id', 'lastSeen']) && newData.child('id').isString() && newData.child('id').val().length <= 64 && newData.child('lastSeen').isNumber())"
+        }
+      },
       "state": {
         "learned_cycles": {
           ".read": true,

@@ -13,17 +13,19 @@ let ulsanTotalCount = 402;
 const SECTIONS = {
   inbox: {
     title: "제보함 관리",
-    desc: "사용자 제보와 전역 숨김 신호등을 검토하고 해결 처리합니다",
+    desc: "사용자 제보, 해결 완료 내역, 전역 숨김 신호등을 관리합니다",
     subtabs: [
-      { tab: "reports", label: "처리 대기" },
-      { tab: "hidden", label: "전역 숨김 목록" },
+      { tab: "reports", filter: "all", label: "처리 대기" },
+      { tab: "reports", filter: "resolved", label: "해결됨" },
+      { tab: "hidden", filter: "all", label: "전역 숨김 목록" },
     ],
   },
   users: {
-    title: "사용자 관리",
-    desc: "기기·IP별 활동 이력을 확인하고 별명 설정, 되돌리기, 차단을 실행합니다",
+    title: "사용자 · 접속자",
+    desc: "실시간 접속자부터 전체 방문자, 활동 이력, 별명 및 차단 관리를 수행합니다",
     subtabs: [
-      { tab: "users", filter: "by_user", label: "사용자 목록" },
+      { tab: "users", filter: "visitors", label: "접속자 (실시간/전체)" },
+      { tab: "users", filter: "by_user", label: "활동 사용자" },
       { tab: "users", filter: "logs", label: "전체 활동 이력" },
       { tab: "users", filter: "blocked", label: "차단 목록" },
     ],
@@ -33,13 +35,19 @@ const SECTIONS = {
     desc: "신고된 신호, 사용자 활동, 직접 등록, 학습 위치를 지도로 한눈에 확인합니다",
     subtabs: [],
   },
-  signals: {
-    title: "신호등 · 학습 관리",
-    desc: "직접 등록 신호등, 서울·울산 학습 현황, 수동 시간 데이터를 관리합니다",
+  customs: {
+    title: "직접 등록 · 수동",
+    desc: "사용자가 직접 등록한 횡단보도와 수동 측정 시간 설정을 관리합니다",
     subtabs: [
-      { tab: "custom", label: "직접 등록 신호등" },
-      { tab: "learning", label: "학습 현황" },
-      { tab: "manual", label: "수동 시간" },
+      { tab: "custom", filter: "all", label: "직접 등록 신호등" },
+      { tab: "manual", filter: "all", label: "수동 시간 설정" },
+    ],
+  },
+  learning: {
+    title: "학습 · API 관제",
+    desc: "서울·울산 실시간 API 자동 주기 학습 현황을 모니터링합니다",
+    subtabs: [
+      { tab: "learning", filter: "all", label: "학습 현황" },
     ],
   },
 };
@@ -68,6 +76,7 @@ const loginSection = document.getElementById("loginSection");
 const dashSection = document.getElementById("dashSection");
 const ahUserBox = document.getElementById("ahUserBox");
 const ahUserInfo = document.getElementById("ahUserInfo");
+const ahOnlineCount = document.getElementById("ahOnlineCount");
 const ahApiStatus = document.getElementById("ahApiStatus");
 const loginForm = document.getElementById("loginForm");
 const loginError = document.getElementById("loginError");
@@ -80,7 +89,8 @@ const wsDesc = document.getElementById("wsDesc");
 const subtabBar = document.getElementById("subtabBar");
 const navBadgeInbox = document.getElementById("navBadgeInbox");
 const navBadgeUsers = document.getElementById("navBadgeUsers");
-const navBadgeSignals = document.getElementById("navBadgeSignals");
+const navBadgeCustoms = document.getElementById("navBadgeCustoms");
+const navBadgeLearning = document.getElementById("navBadgeLearning");
 const tabContent = document.getElementById("tabContent");
 const admSearch = document.getElementById("admSearch");
 const admFilterChips = document.getElementById("admFilterChips");
@@ -360,32 +370,41 @@ function renderDashboard() {
   const feedback = fbState.feedback || {};
   const custom = fbState.custom || {};
   const adminHidden = fbState.admin_hidden || {};
-  const anchors = fbState.anchors || {};
+  const visitors = fbState.visitors || {};
   const learned = collectLearnedRecords();
+  const now = Date.now();
+  const ONLINE_WINDOW_MS = 2 * 60 * 1000;
+  const startOfDay = new Date();
+  startOfDay.setHours(0, 0, 0, 0);
+  const todayStart = startOfDay.getTime();
 
-  const missingCount = Object.keys(missing).length;
-  const badFeedbackCount = Object.values(feedback).filter(v => (v?.bad || 0) > 0).length;
   const customCount = Object.keys(custom).length;
   const hiddenCount = Object.keys(adminHidden).filter(k => adminHidden[k]).length;
   const learnFull = learned.filter(r => r.status === "full").length;
-  const learnPart = learned.filter(r => r.status === "partial").length;
 
   const pendingInboxCount = new Set([...Object.keys(missing), ...Object.keys(feedback)]).size;
-  const userIds = new Set([
+  const visitorEntries = Object.values(visitors).filter(Boolean);
+  const onlineCount = visitorEntries.filter(v => v.lastSeen && (now - v.lastSeen) <= ONLINE_WINDOW_MS).length;
+  const todayCount = visitorEntries.filter(v => v.lastSeen && v.lastSeen >= todayStart).length;
+  const allUserIds = new Set([
+    ...Object.keys(visitors),
     ...Object.values(fbState.audit_logs || {}).map(l => l?.deviceId).filter(Boolean),
     ...Object.values(custom).map(c => c?.by?.deviceId).filter(Boolean),
   ]);
+
+  if (ahOnlineCount) ahOnlineCount.textContent = String(onlineCount);
   if (navBadgeInbox) navBadgeInbox.textContent = String(pendingInboxCount);
-  if (navBadgeUsers) navBadgeUsers.textContent = String(userIds.size);
-  if (navBadgeSignals) navBadgeSignals.textContent = String(customCount);
+  if (navBadgeUsers) navBadgeUsers.textContent = onlineCount > 0 ? (onlineCount + "/" + allUserIds.size) : String(allUserIds.size);
+  if (navBadgeCustoms) navBadgeCustoms.textContent = String(customCount);
+  if (navBadgeLearning) navBadgeLearning.textContent = String(learnFull);
 
   statsGrid.innerHTML =
+    '<div class="stat-card"><div class="stat-label">접속 중</div><div class="stat-val ok">' + onlineCount + '</div></div>' +
+    '<div class="stat-card"><div class="stat-label">오늘 접속</div><div class="stat-val">' + todayCount + '</div></div>' +
+    '<div class="stat-card"><div class="stat-label">누적 사용자</div><div class="stat-val">' + allUserIds.size + '</div></div>' +
     '<div class="stat-card"><div class="stat-label">대기 제보</div><div class="stat-val warn">' + pendingInboxCount + '</div></div>' +
-    '<div class="stat-card"><div class="stat-label">해결됨</div><div class="stat-val ok">' + Object.keys(fbState.resolved_reports || {}).length + '</div></div>' +
     '<div class="stat-card"><div class="stat-label">직접 등록</div><div class="stat-val">' + customCount + '</div></div>' +
-    '<div class="stat-card"><div class="stat-label">전역 숨김</div><div class="stat-val">' + hiddenCount + '</div></div>' +
-    '<div class="stat-card"><div class="stat-label">학습 완료</div><div class="stat-val ok">' + learnFull + '</div></div>' +
-    '<div class="stat-card"><div class="stat-label">수동 동기화</div><div class="stat-val">' + Object.keys(anchors).length + '</div></div>';
+    '<div class="stat-card"><div class="stat-label">전역 숨김</div><div class="stat-val">' + hiddenCount + '</div></div>';
 
   renderSectionChrome();
   renderFilterChips();
@@ -407,23 +426,35 @@ function renderSectionChrome() {
   }
   subtabBar.hidden = false;
   subtabBar.innerHTML = sec.subtabs.map((st, idx) => {
-    const isAct = st.tab === activeTab && (!st.filter || st.filter === activeFilter);
+    let isAct = st.tab === activeTab;
+    if (isAct && st.tab === "reports") {
+      isAct = st.filter === "resolved" ? activeFilter === "resolved" : activeFilter !== "resolved";
+    } else if (isAct && st.tab === "users") {
+      const visitorSubFilters = new Set(["visitors", "v_online", "v_today", "v_active", "v_browse", "v_blocked"]);
+      isAct = st.filter === "visitors" ? visitorSubFilters.has(activeFilter) : activeFilter === st.filter;
+    }
     return '<button type="button" class="subtab-btn' + (isAct ? " active" : "") + '" data-st-idx="' + idx + '">' + st.label + '</button>';
   }).join("");
 }
 
 function renderFilterChips() {
   let chips = [];
-  if (activeTab === "reports") {
+  if (activeTab === "reports" && activeFilter !== "resolved") {
     chips = [
       { k: "all", label: "전체" },
       { k: "urgent", label: "긴급 (2건 이상)" },
       { k: "missing", label: "없음 제보만" },
       { k: "bad", label: "틀려요만" },
-      { k: "resolved", label: "해결됨" },
     ];
-  } else if (activeTab === "users") {
-    chips = [];
+  } else if (activeTab === "users" && ["visitors", "v_online", "v_today", "v_active", "v_browse", "v_blocked"].includes(activeFilter)) {
+    chips = [
+      { k: "visitors", label: "전체 접속자" },
+      { k: "v_online", label: "접속 중만" },
+      { k: "v_today", label: "오늘 접속" },
+      { k: "v_active", label: "활동 있음" },
+      { k: "v_browse", label: "단순 조회만" },
+      { k: "v_blocked", label: "차단됨" },
+    ];
   } else if (activeTab === "map") {
     chips = [
       { k: "reported", label: "신고된 신호만" },
@@ -1132,6 +1163,142 @@ function renderUsersTab() {
       selectedUserFilter = "";
       renderTab();
     });
+  }
+
+  if (sub === "visitors" || sub.startsWith("v_")) {
+    const now = Date.now();
+    const ONLINE_MS = 2 * 60 * 1000;
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const todayStart = startOfDay.getTime();
+
+    const actCounts = new Map();
+    const createdCounts = new Map();
+    for (const log of Object.values(logs)) {
+      if (!log?.deviceId) continue;
+      actCounts.set(log.deviceId, (actCounts.get(log.deviceId) || 0) + 1);
+    }
+    for (const cw of Object.values(fbState.custom || {})) {
+      if (!cw?.by?.deviceId) continue;
+      createdCounts.set(cw.by.deviceId, (createdCounts.get(cw.by.deviceId) || 0) + 1);
+    }
+
+    const merged = new Map();
+    for (const [devId, v] of Object.entries(fbState.visitors || {})) {
+      if (!v) continue;
+      merged.set(devId, {
+        deviceId: devId,
+        deviceLabel: v.deviceLabel || "알 수 없는 기기",
+        ip: v.ip || null,
+        screen: v.screen || null,
+        mode: v.mode || null,
+        lastTarget: v.lastTarget || null,
+        firstSeen: v.firstSeen || v.lastSeen || 0,
+        lastSeen: v.lastSeen || 0,
+        visits: v.visits || 1,
+        actions: actCounts.get(devId) || 0,
+        created: createdCounts.get(devId) || 0,
+      });
+    }
+    for (const log of Object.values(logs)) {
+      const devId = log?.deviceId;
+      if (!devId) continue;
+      if (!merged.has(devId)) {
+        merged.set(devId, {
+          deviceId: devId,
+          deviceLabel: log.deviceLabel || "알 수 없는 기기",
+          ip: log.ip || null,
+          screen: null,
+          mode: null,
+          lastTarget: null,
+          firstSeen: log.at || 0,
+          lastSeen: log.at || 0,
+          visits: 1,
+          actions: actCounts.get(devId) || 0,
+          created: createdCounts.get(devId) || 0,
+        });
+      } else {
+        const cur = merged.get(devId);
+        if (log.ip && !cur.ip) cur.ip = log.ip;
+        if ((log.at || 0) > cur.lastSeen) cur.lastSeen = log.at;
+      }
+    }
+
+    const q = searchQuery.toLowerCase();
+    const rows = Array.from(merged.values())
+      .map(v => {
+        const online = !!(v.lastSeen && (now - v.lastSeen) <= ONLINE_MS);
+        const today = !!(v.lastSeen && v.lastSeen >= todayStart);
+        const devBlocked = !!blockedDevs[v.deviceId];
+        const ipKey = v.ip ? ipToKey(v.ip) : "";
+        const ipBlocked = !!(ipKey && blockedIps[ipKey]);
+        return { ...v, online, today, devBlocked, ipKey, ipBlocked, blocked: devBlocked || ipBlocked };
+      })
+      .filter(v => {
+        if (selectedUserFilter && v.deviceId !== selectedUserFilter) return false;
+        if (sub === "v_online" && !v.online) return false;
+        if (sub === "v_today" && !v.today) return false;
+        if (sub === "v_active" && v.actions === 0 && v.created === 0) return false;
+        if (sub === "v_browse" && (v.actions > 0 || v.created > 0)) return false;
+        if (sub === "v_blocked" && !v.blocked) return false;
+        if (!q) return true;
+        const alias = getUserAlias(v.deviceId).toLowerCase();
+        return alias.includes(q) ||
+          v.deviceId.toLowerCase().includes(q) ||
+          (v.deviceLabel || "").toLowerCase().includes(q) ||
+          (v.ip || "").toLowerCase().includes(q) ||
+          (v.lastTarget || "").toLowerCase().includes(q);
+      })
+      .sort((a, b) => (b.online - a.online) || ((b.lastSeen || 0) - (a.lastSeen || 0)));
+
+    if (!rows.length) {
+      tabContent.innerHTML = '<div class="adm-empty">조건에 맞는 접속자가 없습니다. (사용자가 메인 지도에 접속하면 실시간으로 표시됩니다)</div>';
+      return;
+    }
+
+    tabContent.innerHTML = rows.slice(0, 200).map(v => {
+      const alias = getUserAlias(v.deviceId);
+      const toneCls = v.blocked ? "is-blocked" : v.online ? "is-online" : "";
+      return (
+        '<div class="adm-item ' + toneCls + '">' +
+          '<div class="adm-item-main">' +
+            '<div class="adm-item-title">' +
+              (v.online ? '<span class="adm-badge ok">접속 중</span>' : v.today ? '<span class="adm-badge sky">오늘</span>' : '<span class="adm-badge">이전 방문</span>') +
+              (alias ? '<span class="adm-badge ok">별명: ' + escapeHtml(alias) + '</span>' : '') +
+              '<span class="adm-badge sky">' + escapeHtml(v.deviceLabel) + '</span>' +
+              '<span>' + escapeHtml(v.deviceId) + '</span>' +
+              (v.ip ? '<span class="adm-badge">IP ' + escapeHtml(v.ip) + '</span>' : '') +
+              (v.devBlocked ? '<span class="adm-badge danger">기기 차단됨</span>' : '') +
+              (v.ipBlocked ? '<span class="adm-badge danger">IP 차단됨</span>' : '') +
+            '</div>' +
+            '<div class="adm-meta-row">' +
+              '<span class="adm-meta-chip">방문 ' + v.visits + '회</span>' +
+              (v.screen ? '<span class="adm-meta-chip">화면 ' + escapeHtml(v.screen) + '</span>' : '') +
+              (v.mode ? '<span class="adm-meta-chip">' + (v.mode === "car" ? "차량 모드" : "보행 모드") + '</span>' : '') +
+              (v.lastTarget ? '<span class="adm-meta-chip">본 신호: ' + escapeHtml(v.lastTarget) + '</span>' : '') +
+              (v.actions > 0 ? '<span class="adm-meta-chip" style="color:var(--yellow);">수정·제보 ' + v.actions + '건</span>' : '<span class="adm-meta-chip">단순 조회</span>') +
+              (v.created > 0 ? '<span class="adm-meta-chip" style="color:var(--green);">등록 ' + v.created + '곳</span>' : '') +
+            '</div>' +
+            '<div class="adm-item-sub">마지막 접속: ' + fmtDate(v.lastSeen) + ' (' + fmtAgeSec(v.lastSeen) + ') · 최초 접속: ' + fmtDate(v.firstSeen) + '</div>' +
+          '</div>' +
+          '<div class="adm-item-actions">' +
+            (v.actions > 0
+              ? '<button type="button" class="adm-btn" data-act="filter-user" data-id="' + escapeHtml(v.deviceId) + '">활동 이력</button>'
+              : '') +
+            '<button type="button" class="adm-btn" data-act="set-alias" data-id="' + escapeHtml(v.deviceId + "|" + (v.deviceLabel || "") + "|" + (v.ip || "")) + '">별명 설정</button>' +
+            (!v.devBlocked
+              ? '<button type="button" class="adm-btn danger" data-act="block-dev" data-id="' + escapeHtml(v.deviceId + "|" + (v.deviceLabel || "") + "|" + (v.ip || "")) + '">기기 차단</button>'
+              : '<button type="button" class="adm-btn" data-act="unblock-dev" data-id="' + escapeHtml(v.deviceId) + '">기기 차단 해제</button>') +
+            (v.ip
+              ? (!v.ipBlocked
+                  ? '<button type="button" class="adm-btn danger" data-act="block-ip" data-id="' + escapeHtml(v.ip) + '">IP 차단</button>'
+                  : '<button type="button" class="adm-btn" data-act="unblock-ip" data-id="' + escapeHtml(v.ipKey) + '">IP 차단 해제</button>')
+              : '') +
+          '</div>' +
+        '</div>'
+      );
+    }).join("");
+    return;
   }
 
   if (sub === "blocked") {
