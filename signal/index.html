@@ -1545,7 +1545,7 @@
     btn.style.background = onlyCalibrated ? "#2be36d" : "";
     btn.style.color = onlyCalibrated ? "#08140c" : "";
     btn.textContent = onlyCalibrated ? "보정됨" : "보정됨만";
-    if (typeof syncViewportRegions === "function") syncViewportRegions();
+    if (typeof window._syncViewportRegions === "function") window._syncViewportRegions();
     else rebuildOverlays();
     showToast(onlyCalibrated ? "실시간 보정된 신호등만 보여드려요" : "전체 신호등을 표시해요");
   });
@@ -3020,7 +3020,9 @@
       }
       rebuildOverlays();
     }
+    window._syncViewportRegions = syncViewportRegions;
     kakao.maps.event.addListener(map, "idle", syncViewportRegions);
+    setTimeout(syncViewportRegions, 200);
     setInterval(updateUlsanTicks, 1000);
   }
 
