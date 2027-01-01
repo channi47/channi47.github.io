@@ -556,23 +556,17 @@ function renderSeoulViewport(map, sw, ne, lv, now) {
         if (s.isPed) pedByDir.set(s.dirKey, s);
       }
 
-      const hasAnyOsm = DIRS.some(d => {
-        const g = resolveDirGeometry(ix, d.k);
-        return g && g.src === "osm";
-      });
-
       const cands = [];
       for (const d of DIRS) {
         const geom = resolveDirGeometry(ix, d.k);
         if (!geom) continue;
         const sig = pedByDir.get(d.k) || null;
-        if (geom.isAlias && !sig) continue; // Skip uncalibrated ref aliases
         const isOsm = geom.src === "osm";
-        // Draw if: real OSM crosswalk, OR has live/learned pedestrian signal, OR cardinal road fallback (15m clamped) on OSM-less intersections
-        if (!isOsm && !sig && (hasAnyOsm || !d.cardinal)) continue;
-        cands.push({ d, geom, sig, hasSig: !!sig, isOsm, isCard: d.cardinal });
+        // Option 1: Draw crosswalk stripe only when BOTH a real OSM crosswalk location and an API pedestrian signal exist
+        if (!isOsm || !sig) continue;
+        cands.push({ d, geom, sig, hasSig: true, isOsm: true, isCard: d.cardinal });
       }
-      cands.sort((a, b) => (Number(b.hasSig) - Number(a.hasSig)) || (Number(b.isOsm) - Number(a.isOsm)) || (Number(b.isCard) - Number(a.isCard)));
+      cands.sort((a, b) => Number(b.isCard) - Number(a.isCard));
 
       for (const c of cands) {
         const midLat = (c.geom.p1[0] + c.geom.p2[0]) / 2;
