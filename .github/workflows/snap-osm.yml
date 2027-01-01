@@ -1,0 +1,42 @@
+name: Snap Crosswalks from OpenStreetMap
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  snap-osm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Snap Seoul & Ulsan intersections from OSM Overpass
+        run: python3 signal/scripts/snap_from_osm.py
+
+      - name: Run unit tests & data integrity checks
+        run: node --test signal/tests/signal-engine.test.mjs
+
+      - name: Commit updated datasets
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add signal/seoul_intersections.json signal/ulsan_intersections.json
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "Snap Seoul & Ulsan intersections to latest OSM Overpass data"
+            git push
+          fi
