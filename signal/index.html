@@ -2000,15 +2000,20 @@
             }
             const s = entry.stripes[dk];
             s.lbl.setPosition(isPed ? cwInfo.mid : cwInfo.carMid);
-            s.base.setOptions({ strokeWeight: isPed ? 9 : 7, strokeColor: isPed ? col : "#0f172a" });
-            s.dash.setOptions({ strokeWeight: isPed ? 5.5 : 4, strokeColor: innerCol, strokeStyle: isPed ? "shortdash" : "solid" });
             s.lblEl.style.borderRadius = isPed ? "999px" : "6px";
             s.lblEl.style.borderColor = borderCol;
-            s.lblEl.style.padding = isPed ? "2px 6px" : "2px 5px";
+            s.lblEl.style.padding = isPed ? "2px 6px" : "2.5px 6px";
             if (isPed) {
+              s.base.setOptions({ strokeWeight: 9, strokeColor: col });
+              s.dash.setOptions({ strokeWeight: 5.5, strokeColor: innerCol, strokeStyle: "shortdash" });
+              s.base.setMap(map);
+              s.dash.setMap(map);
               s.lblEl.style.color = badgeCol;
               s.lblEl.textContent = sec + "s";
             } else {
+              // Vehicle mode: NO crosswalk bar at all — only the directional arrow badge on the approach road!
+              s.base.setMap(null);
+              s.dash.setMap(null);
               const parts = [];
               if (sig.st) {
                 const c = sig.st.isGreen ? "#2be36d" : "#ff4d42";
@@ -2020,8 +2025,6 @@
               }
               s.lblEl.innerHTML = parts.join('<span style="color:#475569;margin:0 2px;">·</span>');
             }
-            s.base.setMap(map);
-            s.dash.setMap(map);
             s.lbl.setMap(map);
           }
           if (drawnCount === 0) {
