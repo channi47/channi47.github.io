@@ -2581,17 +2581,50 @@
       const inS = boundsOverlap(sw, ne, 37.40, 37.72, 126.75, 127.20);
       setUlsanMode(inU);
       setSeoulMode(inS);
+      if (lv >= 9) {
+        // 크게 축소: 지역별 단일 원형 클러스터 (서울 · 안양/평촌 · 울산)
+        clearOverlays();
+        clearSeoulOverlays();
+        if (typeof ulsanOverlays !== "undefined") { Object.values(ulsanOverlays).forEach(clearUlsanEntry); }
+        clearClusterOverlays();
+        const hiddenSet = loadHidden();
+        const pcCount = (typeof allCrosswalks !== "undefined" ? allCrosswalks : []).filter(cw => cw.lat && cw.lon && !hiddenSet.has(cw.id) && (cw.hasSignal !== false || cw.custom)).length;
+        const regions = [
+          { name: "서울", count: seoulMap.length || 2758, lat: 37.556879, lng: 126.909397, color: "#16b857" },
+          { name: "평촌", count: pcCount, lat: 37.3943, lng: 126.9568, color: "#2be36d" },
+          { name: "울산", count: ulsanMap.length || 402, lat: 35.5384, lng: 129.3114, color: "#38bdf8" }
+        ];
+        for (const rg of regions) {
+          if (!rg.count) continue;
+          const el = document.createElement("button");
+          el.type = "button";
+          el.style.cssText = "display:inline-flex;flex-direction:column;align-items:center;justify-content:center;width:68px;height:68px;border-radius:50%;background:rgba(15,19,24,0.92);border:2.5px solid " + rg.color + ";color:#f8fafc;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,0.45);line-height:1.15;";
+          el.innerHTML = '<span style="font-size:12px;font-weight:800;">' + rg.name + '</span><span style="font-size:12px;font-weight:900;color:' + rg.color + ';font-variant-numeric:tabular-nums;">' + rg.count.toLocaleString() + '</span>';
+          el.addEventListener("click", (e) => {
+            e.stopPropagation();
+            map.setCenter(new kakao.maps.LatLng(rg.lat, rg.lng));
+            map.setLevel(4);
+          });
+          const ov = new kakao.maps.CustomOverlay({
+            position: new kakao.maps.LatLng(rg.lat, rg.lng),
+            content: el, yAnchor: 0.5, xAnchor: 0.5, zIndex: 30
+          });
+          ov.setMap(map);
+          clusterOverlays.push(ov);
+        }
+        return;
+      }
       if (lv >= 6) {
         clearOverlays();
         clearSeoulOverlays();
         if (typeof ulsanOverlays !== "undefined") { Object.values(ulsanOverlays).forEach(clearUlsanEntry); }
-        const hiddenMap = loadHidden();
+        const hiddenSet = loadHidden();
         const allPts = [];
-        for (const s of (typeof allSignals === "function" ? allSignals() : [])) {
-          if (hiddenMap[s.id]) continue;
-          const pos = typeof getPos === "function" ? getPos(s) : { lat: s.lat, lng: s.lng };
-          if (pos.lat >= sw.getLat() && pos.lat <= ne.getLat() && pos.lng >= sw.getLng() && pos.lng <= ne.getLng()) {
-            allPts.push({ lat: pos.lat, lng: pos.lng });
+        for (const cw of (typeof allCrosswalks !== "undefined" ? allCrosswalks : [])) {
+          if (!cw.lat || !cw.lon || hiddenSet.has(cw.id)) continue;
+          if (cw.hasSignal === false && !cw.custom) continue;
+          if (cw.lat >= sw.getLat() && cw.lat <= ne.getLat() && cw.lon >= sw.getLng() && cw.lon <= ne.getLng()) {
+            allPts.push({ lat: cw.lat, lng: cw.lon });
           }
         }
         if (inS && seoulMap.length) {
