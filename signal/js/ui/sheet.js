@@ -548,6 +548,16 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
           '<span class="fc-arrow">›</span>' +
         '</button>' +
 
+        (!meta.isApiRegion && hasManual
+          ? '<div class="quick-sync-box" style="margin:2px 0;">' +
+              '<div class="qsb-label">실제 신호등과 색이 다르면 한 번 눌러 바로 맞추기</div>' +
+              '<div class="quick-sync-row">' +
+                '<button type="button" class="qsync-btn green" id="fixSyncGreen"><span class="qdot g"></span>지금 초록불!</button>' +
+                '<button type="button" class="qsync-btn red" id="fixSyncRed"><span class="qdot r"></span>지금 빨강불!</button>' +
+              '</div>' +
+            '</div>'
+          : '') +
+
         (meta.isApiRegion
           ? '<button type="button" class="fix-card-btn" id="fixRefreshApiBtn">' +
               '<span class="fc-icon">↻</span>' +
@@ -604,6 +614,22 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
     bodyEl.querySelector("#fixMeasureBtn")?.addEventListener("click", () => {
       disarmReset();
       viewMode = "measure";
+      render(Date.now(), true);
+    });
+
+    bodyEl.querySelector("#fixSyncGreen")?.addEventListener("click", () => {
+      disarmReset();
+      saveAnchor(manualId, "green");
+      showToast("지금 초록불로 맞췄어요! (모든 기기 공유)");
+      viewMode = "main";
+      render(Date.now(), true);
+    });
+
+    bodyEl.querySelector("#fixSyncRed")?.addEventListener("click", () => {
+      disarmReset();
+      saveAnchor(manualId, "red");
+      showToast("지금 빨강불로 맞췄어요! (모든 기기 공유)");
+      viewMode = "main";
       render(Date.now(), true);
     });
 
@@ -1062,11 +1088,11 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
     const alertOn = isAlertActiveFor(meta.region, meta.id, "");
     const pct = hasTimer ? Math.max(0, Math.min(100, (st.remaining / st.duration) * 100)) : (isSet ? 100 : 0);
 
-    let subNote = "아래 버튼을 눌러 지금 불 색을 맞춰 보세요";
+    let subNote = "아래에서 신호 시간을 재서 공유해 보세요";
     if (hasTimer) {
       subNote = st.slotMatch
         ? friendlyCountdownSub(phase, st.remaining) + " (빨강 " + st.cfg.red + "초 / 초록 " + st.cfg.green + "초)"
-        : "시간대가 바뀌었어요 · 지금 색 버튼을 한 번 눌러 맞춰 주세요!";
+        : "시간대가 바뀌었어요 · 아래 [시간 다시 재기 · 오류 수정]에서 맞춰 주세요!";
     } else if (isSet) {
       subNote = "몇 초 동안 켜지는지 아직 몰라요 · 아래에서 2번 눌러 재 주세요!";
     }
@@ -1121,14 +1147,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
     const actionsHtml = !hasTimer
       ? '<button type="button" class="btn primary ecc-btn" id="shStartMeasureBtn">버튼 2번으로 시간 재서 공유하기</button>' +
         '<button type="button" class="fix-entry-btn" id="shOpenFixBtn">위치 옮기기 · 묶기 · 숨기기</button>'
-      : '<div class="quick-sync-box">' +
-          '<div class="qsb-label">실제 신호등과 색이 다르면 한 번 눌러 맞춰 주세요</div>' +
-          '<div class="quick-sync-row">' +
-            '<button type="button" class="qsync-btn green" id="shSyncGreen"><span class="qdot g"></span>지금 초록불!</button>' +
-            '<button type="button" class="qsync-btn red" id="shSyncRed"><span class="qdot r"></span>지금 빨강불!</button>' +
-          '</div>' +
-        '</div>' +
-        fbHtml +
+      : fbHtml +
         '<button type="button" class="fix-entry-btn" id="shOpenFixBtn">시간 다시 재기 · 오류 수정</button>';
 
     bodyEl.innerHTML = heroHtml + actionsHtml;
@@ -1157,18 +1176,6 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
 
     bodyEl.querySelector("#shOpenFixBtn")?.addEventListener("click", () => {
       viewMode = "fix";
-      render(Date.now(), true);
-    });
-
-    bodyEl.querySelector("#shSyncGreen")?.addEventListener("click", () => {
-      saveAnchor(manualId, "green");
-      showToast("지금 초록불로 맞췄어요! (모든 기기 공유)");
-      render(Date.now(), true);
-    });
-
-    bodyEl.querySelector("#shSyncRed")?.addEventListener("click", () => {
-      saveAnchor(manualId, "red");
-      showToast("지금 빨강불로 맞췄어요! (모든 기기 공유)");
       render(Date.now(), true);
     });
   }
