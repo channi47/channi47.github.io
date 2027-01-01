@@ -1208,13 +1208,61 @@
     return { wrap, wantPill, visualState };
   }
 
+  let clusterOverlays = [];
+  function clearClusterOverlays() {
+    clusterOverlays.forEach(o => o.setMap(null));
+    clusterOverlays = [];
+  }
+  function renderClusters(points, isCar) {
+    clearClusterOverlays();
+    if (!map || !points.length) return;
+    const proj = map.getProjection();
+    if (!proj) return;
+    const cell = 58;
+    const buckets = new Map();
+    for (const pt of points) {
+      const ll = new kakao.maps.LatLng(pt.lat, pt.lng);
+      const cp = proj.containerPointFromCoords(ll);
+      if (!cp) continue;
+      const gx = Math.floor(cp.x / cell), gy = Math.floor(cp.y / cell);
+      const key = gx + ":" + gy;
+      let b = buckets.get(key);
+      if (!b) { b = { latSum: 0, lngSum: 0, count: 0 }; buckets.set(key, b); }
+      b.latSum += pt.lat; b.lngSum += pt.lng; b.count++;
+    }
+    const ring = isCar ? "#38bdf8" : "#2be36d";
+    buckets.forEach(b => {
+      const cLat = b.latSum / b.count, cLng = b.lngSum / b.count;
+      const size = b.count >= 50 ? 42 : (b.count >= 15 ? 36 : 30);
+      const el = document.createElement("button");
+      el.type = "button";
+      el.textContent = String(b.count);
+      el.style.cssText = "width:" + size + "px;height:" + size + "px;border-radius:999px;border:2px solid " + ring + ";background:rgba(15,19,24,0.94);color:#f8fafc;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,0.45);padding:0;";
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const curLv = map.getLevel();
+        map.panTo(new kakao.maps.LatLng(cLat, cLng));
+        map.setLevel(Math.max(3, curLv - 2));
+      });
+      const ov = new kakao.maps.CustomOverlay({
+        position: new kakao.maps.LatLng(cLat, cLng),
+        content: el, xAnchor: 0.5, yAnchor: 0.5, zIndex: 25
+      });
+      ov.setMap(map);
+      clusterOverlays.push(ov);
+    });
+  }
+
   function rebuildOverlays() {
     if (!map) return;
     clearOverlays();
+    clearClusterOverlays();
     if (signalMode !== "ped") return;
+    const lv = map.getLevel();
     const hidden = loadHidden();
     document.getElementById("btnResetHidden").style.display = hidden.size > 0 ? "inline-flex" : "none";
     const now = Date.now();
+    const visiblePts = [];
     allCrosswalks.forEach(cw => {
       if (!cw.lat || !cw.lon) return;
       if (hidden.has(cw.id)) return;
@@ -1222,6 +1270,25 @@
       if (onlyIntersections && cw.isIntersection === false && !cw.custom) return;
       const stCheck = computeState(cw, now);
       if (onlyCalibrated && !stCheck.anchor) return;
+      const p = getCwLatLng(cw);
+      if (lv >= 6) {
+        visiblePts.push({ lat: p.lat, lng: p.lon !== undefined ? p.lon : p.lng });
+        return;
+      }
+      if (lv >= 4) {
+        const visualState = stCheck.anchor ? stCheck.phase : "unset";
+        const dotCol = visualState === "green" ? "#2be36d" : (visualState === "red" ? "#ff4d42" : "#64748b");
+        const dot = document.createElement("div");
+        dot.style.cssText = "width:10px;height:10px;border-radius:999px;background:" + dotCol + ";border:1.5px solid #0f1318;box-shadow:0 1px 4px rgba(0,0,0,0.45);cursor:pointer;";
+        dot.addEventListener("click", (e) => { e.stopPropagation(); selectCw(cw.id, true); });
+        const pin = new kakao.maps.CustomOverlay({
+          position: new kakao.maps.LatLng(p.lat, p.lng),
+          content: dot, xAnchor: 0.5, yAnchor: 0.5, zIndex: 6
+        });
+        pin.setMap(map);
+        overlays[cw.id] = { pin, el: dot, zebraBg: { setMap() {}, setOptions() {} }, zebraDash: { setMap() {}, setOptions() {} }, isPill: false, visualState };
+        return;
+      }
 
       const isSel = cw.id === selectedId;
       const st = computeState(cw, now);
@@ -1243,7 +1310,6 @@
       zebraDash.setMap(map);
 
       const { wrap, wantPill } = buildPinNode(cw, st);
-      const p = getCwLatLng(cw);
       const pin = new kakao.maps.CustomOverlay({
         position: new kakao.maps.LatLng(p.lat, p.lng),
         content: wrap,
@@ -1253,6 +1319,9 @@
       pin.setMap(map);
       overlays[cw.id] = { pin, el: wrap, zebraBg, zebraDash, isPill: wantPill, visualState };
     });
+    if (lv >= 6 && !ulsanActive) {
+      renderClusters(visiblePts, false);
+    }
   }
 
   function setZebraSelected(id, isSel) {
@@ -1966,14 +2035,44 @@
       if (!ulsanActive) return;
       const level = map.getLevel();
       const showStripes = level <= 3;
+      const isCluster = level >= 6;
+      const isDot = level >= 4 && level <= 5;
       const b = map.getBounds();
       const sw = b.getSouthWest(), ne = b.getNorthEast();
+      const clusterPts = [];
       for (const id of Object.keys(ulsanOverlays)) {
         const entry = ulsanOverlays[id];
         const ix = entry.ix;
         const inView = ix.lat >= sw.getLat() && ix.lat <= ne.getLat() && ix.lng >= sw.getLng() && ix.lng <= ne.getLng();
         if (!inView) { clearUlsanEntry(entry); continue; }
+        if (isCluster) {
+          clearUlsanEntry(entry);
+          const pickedC = pickLiveSignal(ulsanLive[id]);
+          if (signalMode === "ped" && !pickedC) continue;
+          clusterPts.push({ lat: ix.lat, lng: ix.lng });
+          continue;
+        }
         const dirs = getActiveDirSignals(ulsanLive[id]);
+        if (isDot) {
+          Object.values(entry.stripes || {}).forEach(s => { s.base.setMap(null); s.dash.setMap(null); s.lbl.setMap(null); s.barMounted = false; s.lblMounted = false; });
+          const picked = pickLiveSignal(ulsanLive[id]);
+          if (signalMode === "ped" && !picked) { entry.ov.setMap(null); continue; }
+          const col = picked ? (picked.isGreen ? "#2be36d" : "#ff4d42") : "#64748b";
+          entry.el.style.padding = "0";
+          entry.el.style.borderRadius = "999px";
+          entry.el.style.borderColor = "#0f1318";
+          entry.el.style.background = col;
+          entry.el.style.width = "10px";
+          entry.el.style.height = "10px";
+          entry.el.innerHTML = "";
+          entry.ov.setMap(map);
+          continue;
+        }
+        // Reset dot styling back to normal badge when zoomed in
+        entry.el.style.padding = "2px 6px";
+        entry.el.style.width = "";
+        entry.el.style.height = "";
+        entry.el.style.background = "rgba(15,19,24,0.92)";
         if (showStripes && dirs.length > 0) {
           entry.ov.setMap(null);
           const activeKeys = {};
@@ -2082,6 +2181,11 @@
               : '<span style="color:' + col + ';">' + (picked.kind === "좌회전" ? "←" : "↑") + sec + '</span>';
           }
         }
+      }
+      if (isCluster) {
+        renderClusters(clusterPts, signalMode === "car");
+      } else {
+        clearClusterOverlays();
       }
       if (selectedLiveId) renderLiveSheetDirs(selectedLiveId);
     }
@@ -2248,6 +2352,7 @@
       if (inU && !ulsanActive) setUlsanMode(true);
       else if (!inU && ulsanActive) setUlsanMode(false);
       if (ulsanActive) renderUlsanOverlays();
+      else rebuildOverlays();
     });
     setInterval(updateUlsanTicks, 1000);
   }
