@@ -12,6 +12,7 @@ let seoulTotalCount = 2758;
 let ulsanTotalCount = 402;
 let activeTab = "reports";
 let activeFilter = "all";
+let selectedUserFilter = "";
 let searchQuery = "";
 let armedActionKey = null;
 let armedTimer = null;
@@ -21,6 +22,12 @@ let toastTimer = null;
 let opsMap = null;
 let opsOverlays = [];
 let selectedMapPin = null;
+
+const aliasModal = document.getElementById("aliasModal");
+const aliasForm = document.getElementById("aliasForm");
+const aliasDevId = document.getElementById("aliasDevId");
+const aliasDevInfo = document.getElementById("aliasDevInfo");
+const aliasInput = document.getElementById("aliasInput");
 
 const loginSection = document.getElementById("loginSection");
 const dashSection = document.getElementById("dashSection");
@@ -352,6 +359,7 @@ function renderFilterChips() {
   } else if (activeTab === "map") {
     chips = [
       { k: "reported", label: "신고된 신호만" },
+      { k: "user_activity", label: selectedUserFilter ? "선택 사용자 활동" : "최근 사용자 활동" },
       { k: "custom", label: "직접 등록만" },
       { k: "hidden", label: "전역 숨김만" },
       { k: "learning", label: "학습 진행/완료" },
@@ -618,6 +626,26 @@ function buildMapPins() {
       const meta = resolveMeta(id);
       if (!meta.lat || !meta.lng || !matchesQuery(id, meta)) continue;
       pins.push({ id, meta, cls: "hidden-pin", label: "전역 숨김", sub: meta.sub });
+    }
+  } else if (layer === "user_activity") {
+    const seen = new Set();
+    const entries = Object.entries(fbState.audit_logs || {})
+      .map(([, log]) => log)
+      .filter(log => log && log.id && (!selectedUserFilter || log.deviceId === selectedUserFilter))
+      .sort((a, b) => (b.at || 0) - (a.at || 0));
+    for (const log of entries) {
+      if (seen.has(log.id)) continue;
+      seen.add(log.id);
+      const meta = resolveMeta(log.id);
+      if (!meta.lat || !meta.lng || !matchesQuery(log.id, meta)) continue;
+      const alias = getUserAlias(log.deviceId);
+      pins.push({
+        id: log.id,
+        meta,
+        cls: "custom",
+        label: actionLabel(log.action) + (alias ? " · " + alias : ""),
+        sub: (log.deviceLabel || "") + (log.ip ? " · IP " + log.ip : "") + " · " + fmtDate(log.at),
+      });
     }
   } else if (layer === "learning") {
     const learned = collectLearnedRecords();
@@ -899,17 +927,37 @@ function renderManualTab() {
   }).join("");
 }
 
+function getUserAlias(devId) {
+  return fbState.user_aliases?.[devId]?.alias || "";
+}
+
 function ipToKey(ip) {
   return String(ip || "").replace(/[.#$\[\]]/g, "_");
 }
 
 function actionLabel(a) {
   if (a === "cfg") return "주기 측정";
-  if (a === "anchor") return "색 동기화";
+  if (a === "anchor") return "현재시간·색 기록";
   if (a === "position") return "위치 이동";
   if (a === "custom") return "신규 등록";
+  if (a === "delete_custom") return "직접 삭제";
+  if (a === "group") return "신호 묶기";
+  if (a === "feedback") return "정확도 투표";
+  if (a === "missing_report") return "없음 제보";
   if (a === "reset") return "초기화";
   return a || "수정";
+}
+
+function actionDetail(r) {
+  const n = r.next;
+  if (!n) return "";
+  if (r.action === "anchor") return n.phase === "green" ? "지금 초록불 기록" : (n.phase === "red" ? "지금 빨강불 기록" : "");
+  if (r.action === "cfg" && n.red && n.green) return "빨강 " + n.red + "초 / 초록 " + n.green + "초";
+  if (r.action === "feedback") return n.vote === "ok" ? "맞아요" : "틀려요";
+  if (r.action === "missing_report") return "누적 " + (n.count || 1) + "건";
+  if (r.action === "custom") return n.name || "";
+  if (r.action === "position") return "길이 " + (n.lengthNum || "") + "m";
+  return "";
 }
 
 async function revertAuditEntry(logId, log) {
@@ -919,6 +967,7 @@ async function revertAuditEntry(logId, log) {
     : log.action === "anchor" || log.action === "reset" ? "anchors/" + tid
     : log.action === "position" ? "positions/" + tid
     : log.action === "custom" ? "custom/" + tid
+    : log.action === "group" ? "groups"
     : null;
   if (path) {
     if (log.prev === null || log.prev === undefined) {
@@ -937,6 +986,25 @@ function renderUsersTab() {
   const blockedIps = fbState.blocked_ips || {};
   const sub = activeFilter || "logs";
 
+  if (selectedUserFilter) {
+    const alias = getUserAlias(selectedUserFilter);
+    admBulkActions.innerHTML =
+      '<span class="adm-badge ok">필터: ' + escapeHtml(alias || selectedUserFilter) + '</span>' +
+      '<button type="button" class="adm-btn" id="btnMapSelectedUser">지도에서 보기</button>' +
+      '<button type="button" class="adm-btn ghost" id="btnClearUserFilter">전체 사용자 보기</button>';
+    document.getElementById("btnMapSelectedUser")?.addEventListener("click", () => {
+      activeTab = "map";
+      activeFilter = "user_activity";
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === "map"));
+      renderFilterChips();
+      renderTab();
+    });
+    document.getElementById("btnClearUserFilter")?.addEventListener("click", () => {
+      selectedUserFilter = "";
+      renderTab();
+    });
+  }
+
   if (sub === "blocked") {
     const devRows = Object.entries(blockedDevs).filter(([, v]) => !!v);
     const ipRows = Object.entries(blockedIps).filter(([, v]) => !!v);
@@ -945,15 +1013,18 @@ function renderUsersTab() {
       return;
     }
     tabContent.innerHTML =
-      devRows.map(([devId, info]) => (
-        '<div class="adm-item">' +
-          '<div class="adm-item-main">' +
-            '<div class="adm-item-title"><span class="adm-badge danger">차단된 기기</span><span>' + escapeHtml(devId) + '</span></div>' +
-            '<div class="adm-item-sub">' + escapeHtml(info?.label || "") + (info?.ip ? " · IP " + escapeHtml(info.ip) : "") + ' · ' + fmtDate(info?.at) + '</div>' +
-          '</div>' +
-          '<div class="adm-item-actions"><button type="button" class="adm-btn primary" data-act="unblock-dev" data-id="' + escapeHtml(devId) + '">차단 해제</button></div>' +
-        '</div>'
-      )).join("") +
+      devRows.map(([devId, info]) => {
+        const alias = getUserAlias(devId);
+        return (
+          '<div class="adm-item">' +
+            '<div class="adm-item-main">' +
+              '<div class="adm-item-title"><span class="adm-badge danger">차단된 기기</span>' + (alias ? '<span class="adm-badge ok">' + escapeHtml(alias) + '</span>' : '') + '<span>' + escapeHtml(devId) + '</span></div>' +
+              '<div class="adm-item-sub">' + escapeHtml(info?.label || "") + (info?.ip ? " · IP " + escapeHtml(info.ip) : "") + ' · ' + fmtDate(info?.at) + '</div>' +
+            '</div>' +
+            '<div class="adm-item-actions"><button type="button" class="adm-btn primary" data-act="unblock-dev" data-id="' + escapeHtml(devId) + '">차단 해제</button></div>' +
+          '</div>'
+        );
+      }).join("") +
       ipRows.map(([ipKey, info]) => (
         '<div class="adm-item">' +
           '<div class="adm-item-main">' +
@@ -969,19 +1040,18 @@ function renderUsersTab() {
   const entries = Object.entries(logs)
     .map(([logId, log]) => ({ logId, ...log, meta: resolveMeta(log.id) }))
     .filter(r => {
+      if (selectedUserFilter && r.deviceId !== selectedUserFilter) return false;
       if (!searchQuery) return true;
       const q = searchQuery.toLowerCase();
+      const alias = getUserAlias(r.deviceId).toLowerCase();
       return matchesQuery(r.id, r.meta) ||
+        alias.includes(q) ||
         (r.deviceId || "").toLowerCase().includes(q) ||
         (r.deviceLabel || "").toLowerCase().includes(q) ||
-        (r.ip || "").toLowerCase().includes(q);
+        (r.ip || "").toLowerCase().includes(q) ||
+        actionLabel(r.action).toLowerCase().includes(q);
     })
     .sort((a, b) => (b.at || 0) - (a.at || 0));
-
-  if (!entries.length) {
-    tabContent.innerHTML = '<div class="adm-empty">기록된 사용자 변경 이력이 없습니다.</div>';
-    return;
-  }
 
   if (sub === "by_user") {
     const groups = new Map();
@@ -1010,12 +1080,20 @@ function renderUsersTab() {
 
     for (const [cid, cw] of Object.entries(fbState.custom || {})) {
       if (!cw || !cw.by?.deviceId) continue;
+      if (selectedUserFilter && cw.by.deviceId !== selectedUserFilter) continue;
       const g = ensureGroup(cw.by.deviceId, cw.by.deviceLabel, cw.by.ip, 0);
       if (cw.by.ip && !g.ip) g.ip = cw.by.ip;
       g.created.push({ id: cid, cw });
     }
 
-    tabContent.innerHTML = Array.from(groups.values()).map(g => {
+    const userRows = Array.from(groups.values());
+    if (!userRows.length) {
+      tabContent.innerHTML = '<div class="adm-empty">기록된 사용자가 없습니다.</div>';
+      return;
+    }
+
+    tabContent.innerHTML = userRows.map(g => {
+      const alias = getUserAlias(g.deviceId);
       const devBlocked = !!blockedDevs[g.deviceId];
       const ipKey = g.ip ? ipToKey(g.ip) : "";
       const ipBlocked = !!(ipKey && blockedIps[ipKey]);
@@ -1034,18 +1112,22 @@ function renderUsersTab() {
         '<div class="adm-item">' +
           '<div class="adm-item-main">' +
             '<div class="adm-item-title">' +
+              (alias ? '<span class="adm-badge ok">별명: ' + escapeHtml(alias) + '</span>' : '') +
               '<span class="adm-badge sky">' + escapeHtml(g.deviceLabel) + '</span>' +
               '<span>' + escapeHtml(g.deviceId) + '</span>' +
               (g.ip ? '<span class="adm-badge">IP ' + escapeHtml(g.ip) + '</span>' : '') +
-              '<span class="adm-badge warn">수정 ' + g.count + '건</span>' +
+              '<span class="adm-badge warn">활동 ' + g.count + '건</span>' +
               (g.created.length ? '<span class="adm-badge ok">생성 ' + g.created.length + '곳</span>' : '') +
               (devBlocked ? '<span class="adm-badge danger">기기 차단됨</span>' : '') +
               (ipBlocked ? '<span class="adm-badge danger">IP 차단됨</span>' : '') +
             '</div>' +
-            '<div class="adm-item-sub">최근 수정: ' + fmtDate(g.lastAt) + ' · 대상: ' + g.items.slice(0, 3).map(x => escapeHtml(x.meta.name)).join(", ") + '</div>' +
+            '<div class="adm-item-sub">최근 활동: ' + fmtDate(g.lastAt) + ' · 대상: ' + g.items.slice(0, 3).map(x => escapeHtml(x.meta.name)).join(", ") + '</div>' +
             createdHtml +
           '</div>' +
           '<div class="adm-item-actions">' +
+            '<button type="button" class="adm-btn" data-act="map-user" data-id="' + escapeHtml(g.deviceId) + '">지도에서 보기</button>' +
+            '<button type="button" class="adm-btn" data-act="filter-user" data-id="' + escapeHtml(g.deviceId) + '">이 사용자 기록만</button>' +
+            '<button type="button" class="adm-btn" data-act="set-alias" data-id="' + escapeHtml(g.deviceId + "|" + (g.deviceLabel || "") + "|" + (g.ip || "")) + '">별명 설정</button>' +
             '<button type="button" class="adm-btn ' + (isArmed ? "armed" : "warn") + '" data-act="revert-user" data-id="' + escapeHtml(g.deviceId) + '">' +
               (isArmed ? "확인: " + g.count + "건 전부 되돌리기" : "수정 전부 되돌리기") +
             '</button>' +
@@ -1064,14 +1146,23 @@ function renderUsersTab() {
     return;
   }
 
+  if (!entries.length) {
+    tabContent.innerHTML = '<div class="adm-empty">조건에 맞는 사용자 변경 이력이 없습니다.</div>';
+    return;
+  }
+
   tabContent.innerHTML = entries.slice(0, 120).map(r => {
+    const alias = getUserAlias(r.deviceId);
     const devBlocked = !!blockedDevs[r.deviceId];
+    const detail = actionDetail(r);
     return (
       '<div class="adm-item">' +
         '<div class="adm-item-main">' +
           '<div class="adm-item-title">' +
             '<span class="adm-badge sky">' + escapeHtml(actionLabel(r.action)) + '</span>' +
             '<span>' + escapeHtml(r.meta.name) + '</span>' +
+            (detail ? '<span class="adm-badge ok">' + escapeHtml(detail) + '</span>' : '') +
+            (alias ? '<span class="adm-badge warn">' + escapeHtml(alias) + '</span>' : '') +
             '<span class="adm-badge">' + escapeHtml(r.deviceLabel || "기기") + '</span>' +
             (r.ip ? '<span class="adm-badge">IP ' + escapeHtml(r.ip) + '</span>' : '') +
             (devBlocked ? '<span class="adm-badge danger">차단됨</span>' : '') +
@@ -1080,6 +1171,12 @@ function renderUsersTab() {
         '</div>' +
         '<div class="adm-item-actions">' +
           mapLinkHtml(r.meta) +
+          (r.deviceId && !selectedUserFilter
+            ? '<button type="button" class="adm-btn" data-act="filter-user" data-id="' + escapeHtml(r.deviceId) + '">이 사용자만</button>'
+            : '') +
+          (r.deviceId
+            ? '<button type="button" class="adm-btn" data-act="set-alias" data-id="' + escapeHtml(r.deviceId + "|" + (r.deviceLabel || "") + "|" + (r.ip || "")) + '">별명</button>'
+            : '') +
           '<button type="button" class="adm-btn warn" data-act="revert-log" data-id="' + escapeHtml(r.logId) + '">되돌리기</button>' +
           (!devBlocked && r.deviceId
             ? '<button type="button" class="adm-btn danger" data-act="block-dev" data-id="' + escapeHtml(r.deviceId + "|" + (r.deviceLabel || "") + "|" + (r.ip || "")) + '">기기 차단</button>'
@@ -1284,11 +1381,57 @@ tabContent.addEventListener("click", async (e) => {
       if (fbState.blocked_ips) delete fbState.blocked_ips[id];
       showToast("IP 차단을 해제했습니다");
       renderDashboard();
+    } else if (act === "filter-user") {
+      selectedUserFilter = id;
+      activeFilter = "logs";
+      renderFilterChips();
+      renderTab();
+    } else if (act === "map-user") {
+      selectedUserFilter = id;
+      activeTab = "map";
+      activeFilter = "user_activity";
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === "map"));
+      renderFilterChips();
+      renderTab();
+    } else if (act === "set-alias") {
+      const [devId, label, ip] = id.split("|");
+      aliasDevId.value = devId;
+      aliasDevInfo.textContent = devId + (label ? " · " + label : "") + (ip ? " · IP " + ip : "");
+      aliasInput.value = getUserAlias(devId);
+      aliasModal.hidden = false;
+      aliasInput.focus();
     }
   } catch (err) {
     showToast(err.message || "작업 실패");
   }
 });
+
+aliasForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const devId = aliasDevId.value;
+  if (!devId) return;
+  const alias = aliasInput.value.trim();
+  try {
+    if (!alias) {
+      await adminWrite("user_aliases/" + encodeURIComponent(devId), "DELETE");
+      if (fbState.user_aliases) delete fbState.user_aliases[devId];
+      showToast("별명을 삭제했습니다");
+    } else {
+      const rec = { alias, updatedAt: Date.now() };
+      await adminWrite("user_aliases/" + encodeURIComponent(devId), "PUT", rec);
+      if (!fbState.user_aliases) fbState.user_aliases = {};
+      fbState.user_aliases[devId] = rec;
+      showToast("별명을 저장했습니다: " + alias);
+    }
+    aliasModal.hidden = true;
+    renderTab();
+  } catch (err) {
+    showToast(err.message || "별명 저장 실패");
+  }
+});
+
+document.getElementById("aliasCloseBtn")?.addEventListener("click", () => { aliasModal.hidden = true; });
+document.getElementById("aliasCancelBtn")?.addEventListener("click", () => { aliasModal.hidden = true; });
 
 admFilterChips.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-filter]");

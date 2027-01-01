@@ -170,9 +170,13 @@ export function loadGroups() {
 }
 
 export function saveGroupsMap(gmap) {
+  if (isCurrentUserBlocked()) return;
+  const prev = loadGroups();
   try { localStorage.setItem(LS_KEYS.groups, JSON.stringify(gmap)); } catch {}
   fbState.groups = gmap;
   fbPut("groups", gmap);
+  const firstGroup = Object.values(gmap).find(m => Array.isArray(m) && m.length >= 2) || [];
+  recordAuditLog("group", firstGroup[0] || "groups", prev, gmap);
   store.emit("anyang:changed");
 }
 
@@ -436,6 +440,7 @@ export function getSignalFeedback(manualId) {
 }
 
 export function submitSignalFeedback(manualId, vote) {
+  if (isCurrentUserBlocked()) return getSignalFeedback(manualId);
   const cur = getSignalFeedback(manualId);
   if (cur.myVote === vote) return cur;
   const next = {
@@ -452,6 +457,7 @@ export function submitSignalFeedback(manualId, vote) {
     localStorage.setItem(LS_VOTED_PREFIX + manualId, vote);
   } catch {}
   fbPut("feedback/" + encodeURIComponent(manualId), next);
+  recordAuditLog("feedback", manualId, null, { vote });
   store.emit("anyang:changed");
   return { ...next, myVote: vote };
 }
@@ -464,6 +470,7 @@ export function getMissingReportCount(id) {
 }
 
 export function submitMissingReport(id) {
+  if (isCurrentUserBlocked()) return getMissingReportCount(id);
   const key = String(id);
   try {
     if (localStorage.getItem(LS_MISSING_PREFIX + key)) {
@@ -479,6 +486,7 @@ export function submitMissingReport(id) {
     localStorage.setItem(LS_MISSING_PREFIX + key, "1");
   } catch {}
   fbPut("missing_reports/" + encodeURIComponent(key), next);
+  recordAuditLog("missing_report", key, null, { count: nextCount });
   store.emit("anyang:changed");
   return nextCount;
 }

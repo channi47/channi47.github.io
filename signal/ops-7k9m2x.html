@@ -8,8 +8,8 @@
   <title>신호등 운영 콘솔</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="css/tokens.css?v=20270101y">
-  <link rel="stylesheet" href="css/admin.css?v=20270101y">
+  <link rel="stylesheet" href="css/tokens.css?v=20270101aa">
+  <link rel="stylesheet" href="css/admin.css?v=20270101aa">
   <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=deb8841ffde644356d5eec94764ab0ea&autoload=false"></script>
 </head>
 <body>
@@ -163,7 +163,29 @@
     </div>
   </div>
 
+  <!-- User Alias Modal -->
+  <div id="aliasModal" class="adm-modal" hidden>
+    <div class="adm-modal-card">
+      <div class="adm-modal-head">
+        <h3>사용자 별명 설정</h3>
+        <button type="button" class="adm-btn ghost" id="aliasCloseBtn">✕</button>
+      </div>
+      <form id="aliasForm" class="adm-modal-body">
+        <input type="hidden" id="aliasDevId">
+        <div class="adm-item-sub" id="aliasDevInfo"></div>
+        <label class="adm-field">
+          <span>별명 (비워두면 별명 해제)</span>
+          <input id="aliasInput" type="text" maxlength="40" placeholder="예: 평촌초 앞 제보자, 악성 의심1">
+        </label>
+        <div class="adm-modal-actions">
+          <button type="button" class="adm-btn ghost" id="aliasCancelBtn">취소</button>
+          <button type="submit" class="adm-btn primary">저장</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="admToast" class="adm-toast" role="status" aria-live="polite"></div>
-  <script type="module" src="js/admin.js?v=20270101y"></script>
+  <script type="module" src="js/admin.js?v=20270101aa"></script>
 </body>
 </html>
