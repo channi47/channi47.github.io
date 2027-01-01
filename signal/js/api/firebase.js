@@ -2,7 +2,7 @@ import { FB_STATE_BASE, LEARNED_TTL_MS, LS_KEYS } from "../config.js";
 import { computeManualState, getTodSlot, updateLearnedSnapshot } from "../signal-engine.js";
 import { store } from "../state.js";
 
-let fbState = { anchors: {}, cfgs: {}, positions: {}, custom: {}, hidden: {}, groups: {}, tod: {} };
+let fbState = { anchors: {}, cfgs: {}, positions: {}, custom: {}, hidden: {}, groups: {}, tod: {}, feedback: {} };
 let eventSource = null;
 let seoulLearnedPreloaded = false;
 
@@ -236,6 +236,40 @@ export function getManualStateForCw(cw, now = Date.now()) {
     },
     now
   );
+}
+
+const LS_VOTED_PREFIX = "sig_v2_voted_";
+
+export function getSignalFeedback(manualId) {
+  const rec = (fbState.feedback && fbState.feedback[manualId]) || readLS("sig_v2_fb_" + manualId, null) || {};
+  let myVote = null;
+  try { myVote = localStorage.getItem(LS_VOTED_PREFIX + manualId); } catch {}
+  return {
+    ok: Number(rec.ok) || 0,
+    bad: Number(rec.bad) || 0,
+    myVote,
+  };
+}
+
+export function submitSignalFeedback(manualId, vote) {
+  const cur = getSignalFeedback(manualId);
+  if (cur.myVote === vote) return cur;
+  const next = {
+    ok: cur.ok + (vote === "ok" ? 1 : 0) - (cur.myVote === "ok" ? 1 : 0),
+    bad: cur.bad + (vote === "bad" ? 1 : 0) - (cur.myVote === "bad" ? 1 : 0),
+    at: Date.now(),
+  };
+  next.ok = Math.max(0, next.ok);
+  next.bad = Math.max(0, next.bad);
+  if (!fbState.feedback) fbState.feedback = {};
+  fbState.feedback[manualId] = next;
+  try {
+    localStorage.setItem("sig_v2_fb_" + manualId, JSON.stringify(next));
+    localStorage.setItem(LS_VOTED_PREFIX + manualId, vote);
+  } catch {}
+  fbPut("feedback/" + encodeURIComponent(manualId), next);
+  store.emit("anyang:changed");
+  return { ...next, myVote: vote };
 }
 
 // ===== Firebase Mirror & Live SSE =====

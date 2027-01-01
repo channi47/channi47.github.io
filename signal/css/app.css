@@ -513,43 +513,44 @@ button:focus-visible, input:focus-visible {
 /* ===== Bottom Floating Dock ===== */
 .map-bottom {
   position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: calc(14px + env(safe-area-inset-bottom));
+  left: 10px;
+  right: 10px;
+  bottom: calc(10px + env(safe-area-inset-bottom));
   z-index: 35;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 6px;
-  max-width: calc(100vw - 20px);
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding: 2px;
+  gap: 5px;
+  pointer-events: none;
   transition: opacity 0.18s var(--ease), transform 0.2s var(--ease);
 }
-.map-bottom::-webkit-scrollbar { display: none; }
-body.sheet-open .map-bottom,
+.map-bottom > * {
+  pointer-events: auto;
+}
+body.sheet-open:not(.sheet-minimized) .map-bottom,
 body.draw-open .map-bottom {
   opacity: 0;
   pointer-events: none;
-  transform: translate(-50%, 16px);
+  transform: translateY(16px);
 }
 
 .dock-btn {
-  height: 40px;
-  padding: 0 13px;
+  height: 36px;
+  padding: 0 11px;
   border-radius: 999px;
   border: 1px solid var(--border-strong);
   background: var(--glass);
   backdrop-filter: blur(12px);
   box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255,255,255,0.06);
   color: var(--text);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.14s;
 }
 .dock-btn:active { transform: scale(0.96); }
@@ -2044,4 +2045,79 @@ body.draw-open .map-controls {
 .dock-seg-btn.active {
   background: var(--highlight);
   color: #121519;
+}
+
+/* Prevent toast from overlapping active top inline banners */
+body.has-banner .toast {
+  top: max(108px, calc(env(safe-area-inset-top) + 102px));
+}
+
+/* Collapsible Mini-Sheet Mode */
+.signal-sheet.minimized .sh-badges,
+.signal-sheet.minimized .sh-meta,
+.signal-sheet.minimized .sh-body {
+  display: none;
+}
+.signal-sheet.minimized .sh-header {
+  border-bottom: 0;
+  padding-bottom: 10px;
+  align-items: center;
+}
+.signal-sheet.minimized .sh-mini-pill {
+  display: inline-flex;
+}
+.sh-mini-pill {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 800;
+}
+.sh-mini-pill.green { color: var(--green); }
+.sh-mini-pill.yellow { color: var(--yellow); }
+.sh-mini-pill.red { color: var(--red); }
+.sh-mini-pill.unset { color: var(--text-dim); }
+
+/* Community Accuracy Feedback (맞아요 / 틀려요) */
+.fb-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fb-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-dim);
+  margin-right: auto;
+}
+.fb-btn {
+  border: 1px solid var(--border);
+  background: var(--bg-1);
+  color: var(--text-sub);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.fb-btn.ok.voted {
+  background: var(--green-dim);
+  border-color: rgba(34,229,109,0.5);
+  color: #8dffb5;
+}
+.fb-btn.bad.voted {
+  background: var(--red-dim);
+  border-color: rgba(255,77,66,0.5);
+  color: #ffc5c0;
+}
+
+/* Compact dock-seg to fit 360px mobile cleanly */
+@media (max-width: 639px) {
+  .dock-seg { height: 36px; }
+  .dock-seg-btn { height: 28px; padding: 0 8px; font-size: 11.5px; }
+  .map-controls { bottom: calc(88px + env(safe-area-inset-bottom)); }
 }

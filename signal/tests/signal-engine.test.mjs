@@ -219,6 +219,10 @@ test("Nationwide choseong search index & cleaned JSON dataset integrity", () => 
   const rUlsan = searchLocations(idx, "ㄱㅇㅌ");
   assert.ok(rUlsan.some(r => r.region === "ulsan" && r.name.includes("공업탑")));
 
+  // Pedestrian mode search should NOT include car-only Ulsan intersections
+  const rUlsanPed = searchLocations(idx, "ㄱㅇㅌ", null, 25, "ped");
+  assert.equal(rUlsanPed.some(r => r.region === "ulsan"), false);
+
   const rAnyang = searchLocations(idx, "한가람");
   assert.ok(rAnyang.some(r => r.region === "anyang" && r.name.includes("한가람")));
 });

@@ -9,6 +9,7 @@ import {
   getCwGeometry,
   getGroupMembers,
   getManualStateForCw,
+  getSignalFeedback,
   loadAnchor,
   loadCfg,
   loadGroups,
@@ -19,6 +20,7 @@ import {
   saveCfg,
   saveGroupsMap,
   saveHiddenSet,
+  submitSignalFeedback,
 } from "../api/firebase.js";
 import { fetchSeoulLive, pollUlsanLive } from "../api/relay.js";
 import { buildShareUrl } from "../map/kakao-map.js";
@@ -124,8 +126,18 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
   const favBtn = document.getElementById("shFavBtn");
   const shareBtn = document.getElementById("shShareBtn");
   const refreshBtn = document.getElementById("shRefreshBtn");
+  const collapseBtn = document.getElementById("shCollapseBtn");
   const closeBtn = document.getElementById("shCloseBtn");
   const bodyEl = document.getElementById("shBody");
+
+  // Inject compact mini-pill element inside header left for minimized state
+  let miniPillEl = document.getElementById("shMiniPill");
+  if (!miniPillEl && titleEl && titleEl.parentElement) {
+    miniPillEl = document.createElement("div");
+    miniPillEl.id = "shMiniPill";
+    miniPillEl.className = "sh-mini-pill unset";
+    titleEl.parentElement.insertBefore(miniPillEl, badgesEl);
+  }
 
   const groupModal = document.getElementById("groupModal");
   const groupListEl = document.getElementById("groupList");
@@ -133,6 +145,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
   const saveGroupBtn = document.getElementById("saveGroup");
 
   let viewMode = "main"; // "main" | "measure" | "fix"
+  let minimized = false;
   let presetOpen = false;
   let presetRed = 90;
   let presetGreen = 30;
@@ -142,10 +155,23 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
   let resetArmTimer = null;
   let lastRenderKey = "";
 
-  // Touch swipe down to close
+  function setMinimized(next) {
+    minimized = !!next;
+    sheet.classList.toggle("minimized", minimized);
+    document.body.classList.toggle("sheet-minimized", minimized);
+    if (collapseBtn) {
+      collapseBtn.textContent = minimized ? "▴" : "▾";
+      collapseBtn.setAttribute("aria-label", minimized ? "상세 카드 펼치기" : "상세 카드 접기");
+    }
+  }
+
+  collapseBtn?.addEventListener("click", () => setMinimized(!minimized));
+
+  // Touch swipe down to minimize (first) or close (when already minimized); tap grabber to toggle
   let touchStartY = 0;
   let touchDeltaY = 0;
   if (grabber) {
+    grabber.addEventListener("click", () => setMinimized(!minimized));
     grabber.addEventListener("touchstart", (e) => {
       touchStartY = e.touches[0].clientY;
       touchDeltaY = 0;
@@ -158,7 +184,10 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
     grabber.addEventListener("touchend", () => {
       sheet.style.transition = "";
       sheet.style.transform = "";
-      if (touchDeltaY > 70) close();
+      if (touchDeltaY > 65) {
+        if (!minimized) setMinimized(true);
+        else close();
+      }
     });
   }
 
@@ -217,6 +246,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
   function open({ region, id, focusDirKey = null, startMeasure = false }) {
     stopRecorder();
     disarmReset();
+    setMinimized(false);
     viewMode = startMeasure ? "measure" : "main";
     presetOpen = false;
     lastRenderKey = "";
@@ -251,6 +281,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
   function close() {
     stopRecorder();
     disarmReset();
+    setMinimized(false);
     viewMode = "main";
     presetOpen = false;
     store.selected = null;
@@ -260,10 +291,19 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
     if (onSelectionChanged) onSelectionChanged(null);
   }
 
-  function updateHeader(meta, badgesHtml, subText) {
+  function updateHeader(meta, badgesHtml, subText, miniSummary = null) {
     titleEl.textContent = meta.name;
     badgesEl.innerHTML = badgesHtml;
     metaEl.textContent = subText;
+    if (miniPillEl) {
+      if (miniSummary) {
+        miniPillEl.className = "sh-mini-pill " + (miniSummary.phase || "unset");
+        miniPillEl.textContent = miniSummary.text;
+      } else {
+        miniPillEl.className = "sh-mini-pill unset";
+        miniPillEl.textContent = subText;
+      }
+    }
     const isFav = store.isFavorite(meta.region, meta.id);
     favBtn.classList.toggle("active", isFav);
     favBtn.textContent = isFav ? "★" : "☆";
@@ -663,8 +703,6 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
       rg.fullName +
       (extracted.updatedAt ? " · " + fmtCalTime(extracted.updatedAt, now) + " 확인됨" : "");
 
-    updateHeader(meta, typeBadge + trustBadge, subText);
-
     // Pick focused signal
     let focused = null;
     if (extracted.signals.length) {
@@ -687,6 +725,21 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
         store.selected.focusDirKey = focused.dirKey;
       }
     }
+
+    const miniSummary = focused
+      ? {
+          phase: focused.phase,
+          text:
+            focused.dir.short +
+            " " +
+            focused.label +
+            " · " +
+            (focused.phase === "green" ? "초록" : focused.phase === "yellow" ? "노랑" : "빨강") +
+            (focused.sec != null ? " " + focused.sec + "초" : ""),
+        }
+      : null;
+
+    updateHeader(meta, typeBadge + trustBadge, subText, miniSummary);
 
     if (store.alertTarget && store.alertTarget.region === meta.region && store.alertTarget.id === meta.id) {
       const targetSig = extracted.signals.find(s => s.key === store.alertTarget.dirKey) || focused;
@@ -896,11 +949,20 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
       (cw.length ? " · 길이 " + cw.length : "") +
       (members.length > 1 ? " · " + members.length + "곳 연동" : "");
 
-    updateHeader(meta, kindBadge + trustBadge, subText);
+    const miniSummary = hasTimer
+      ? {
+          phase,
+          text: (phase === "green" ? "초록 " : "빨강 ") + fmtMMSS(st.remaining) + " 남음",
+        }
+      : { phase, text: isSet ? "색만 기록됨" : "아직 시간 없음" };
+
+    updateHeader(meta, kindBadge + trustBadge, subText, miniSummary);
 
     if (store.alertTarget && store.alertTarget.region === meta.region && store.alertTarget.id === String(meta.id)) {
       evaluateSignalAlert(phase, st.remaining, showToast);
     }
+
+    const fb = hasTimer ? getSignalFeedback(manualId) : { ok: 0, bad: 0, myVote: null };
 
     const domKey = [
       "manual",
@@ -910,6 +972,9 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
       st.cfg.red ?? "",
       st.cfg.green ?? "",
       st.anchor?.ts ?? "",
+      fb.ok,
+      fb.bad,
+      fb.myVote || "",
       members.length,
       store.alertTarget ? store.alertTarget.id : "",
       store.gps.active ? Math.round(store.gps.lat * 10000) + ":" + Math.round(store.gps.lng * 10000) : "nogps",
@@ -969,8 +1034,14 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
         walkHtml +
       '</div>';
 
-    // When unmeasured (no cycle yet): show ONE clear giant CTA to launch the kid-friendly wizard!
-    // When measured: show quick color-sync buttons + easy Fix/Error button!
+    const fbHtml = hasTimer
+      ? '<div class="fb-row">' +
+          '<span class="fb-label">실제 신호와 맞나요?</span>' +
+          '<button type="button" class="fb-btn ok' + (fb.myVote === "ok" ? " voted" : "") + '" id="shFbOk">맞아요' + (fb.ok ? " " + fb.ok : "") + '</button>' +
+          '<button type="button" class="fb-btn bad' + (fb.myVote === "bad" ? " voted" : "") + '" id="shFbBad">틀려요' + (fb.bad ? " " + fb.bad : "") + '</button>' +
+        '</div>'
+      : "";
+
     const actionsHtml = !hasTimer
       ? '<button type="button" class="btn primary ecc-btn" id="shStartMeasureBtn">버튼 2번으로 시간 재서 공유하기</button>' +
         '<button type="button" class="fix-entry-btn" id="shOpenFixBtn">위치 옮기기 · 묶기 · 숨기기</button>'
@@ -981,9 +1052,22 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
             '<button type="button" class="qsync-btn red" id="shSyncRed"><span class="qdot r"></span>지금 빨강불!</button>' +
           '</div>' +
         '</div>' +
+        fbHtml +
         '<button type="button" class="fix-entry-btn" id="shOpenFixBtn">시간 다시 재기 · 오류 수정</button>';
 
     bodyEl.innerHTML = heroHtml + actionsHtml;
+
+    bodyEl.querySelector("#shFbOk")?.addEventListener("click", () => {
+      submitSignalFeedback(manualId, "ok");
+      showToast("정확도 확인 감사해요!");
+      render(Date.now(), true);
+    });
+
+    bodyEl.querySelector("#shFbBad")?.addEventListener("click", () => {
+      submitSignalFeedback(manualId, "bad");
+      showToast("오류 신고가 기록됐어요. 아래에서 시간을 다시 맞출 수 있어요");
+      render(Date.now(), true);
+    });
 
     bodyEl.querySelector("#shAlertBtn")?.addEventListener("click", () => {
       toggleSignalAlert({ region: meta.region, id: meta.id, dirKey: "", name: meta.name, currentPhase: phase }, showToast);

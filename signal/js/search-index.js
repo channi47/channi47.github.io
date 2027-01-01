@@ -54,6 +54,8 @@ export function buildSearchIndex({ seoul = [], ulsan = [], anyang = [] }) {
       sub: "서울 교차로 · ID " + ix.id,
       lat: ix.lat,
       lng: ix.lng,
+      supportsPed: true,
+      supportsCar: true,
       norm: normalizeQuery(name + " " + ix.id),
       cho: extractChoseong(name),
     });
@@ -71,6 +73,8 @@ export function buildSearchIndex({ seoul = [], ulsan = [], anyang = [] }) {
       sub: "울산 교차로 · 차량 신호",
       lat: ix.lat,
       lng: ix.lng,
+      supportsPed: false,
+      supportsCar: true,
       norm: normalizeQuery(name + " " + id),
       cho: extractChoseong(name),
     });
@@ -79,6 +83,7 @@ export function buildSearchIndex({ seoul = [], ulsan = [], anyang = [] }) {
   for (const cw of anyang) {
     if (!cw || cw.lat == null || cw.lon == null) continue;
     if (cw.hasSignal === false && !cw.custom) continue;
+    const isCar = cw.signalType === "car";
     const name = cw.name || "안양 횡단보도";
     const subParts = [cw.dong || "안양 평촌", cw.road || ""].filter(Boolean);
     const sub = subParts.join(" · ");
@@ -90,6 +95,8 @@ export function buildSearchIndex({ seoul = [], ulsan = [], anyang = [] }) {
       sub,
       lat: cw.lat,
       lng: cw.lon,
+      supportsPed: !isCar,
+      supportsCar: isCar,
       norm: normalizeQuery(name + " " + sub),
       cho: extractChoseong(name + sub),
     });
@@ -100,8 +107,9 @@ export function buildSearchIndex({ seoul = [], ulsan = [], anyang = [] }) {
 
 /**
  * Search unified index with exact / prefix / choseong / substring ranking + proximity tiebreaker.
+ * Optional mode ("ped" | "car" | null) filters results to signals supporting that mode.
  */
-export function searchLocations(index, rawQuery, refCenter = null, limit = 25) {
+export function searchLocations(index, rawQuery, refCenter = null, limit = 25, mode = null) {
   const q = normalizeQuery(rawQuery);
   if (!q) return [];
   const choOnly = isPureChoseongQuery(q);
@@ -109,6 +117,8 @@ export function searchLocations(index, rawQuery, refCenter = null, limit = 25) {
 
   for (let i = 0; i < index.length; i++) {
     const item = index[i];
+    if (mode === "ped" && item.supportsPed === false) continue;
+    if (mode === "car" && item.supportsCar === false) continue;
     let score = 0;
 
     if (choOnly) {

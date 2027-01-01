@@ -14,6 +14,7 @@ import {
   pollUlsanLive,
 } from "./api/relay.js";
 import {
+  getMapCenter,
   initKakaoMap,
   panToLocation,
   setMapType,
@@ -27,7 +28,12 @@ import {
   syncViewport,
 } from "./map/renderer.js";
 import { buildSearchIndex } from "./search-index.js";
-import { extractSeoulSignals, extractUlsanSignals } from "./signal-engine.js";
+import {
+  distMeters,
+  extractSeoulSignals,
+  extractUlsanSignals,
+  isUsableLearnedSnapshot,
+} from "./signal-engine.js";
 import { store } from "./state.js";
 import { clearSignalAlert, evaluateSignalAlert } from "./ui/alerts.js";
 import { initDrawUI } from "./ui/draw.js";
@@ -76,16 +82,26 @@ function updateContextDock() {
   if (btnReset) btnReset.hidden = !(inAnyangPed && hiddenCount > 0);
 }
 
+function syncBannerOffsetClass() {
+  const anyVisible =
+    document.getElementById("regionBanner")?.classList.contains("show") ||
+    document.getElementById("alertBanner")?.classList.contains("show") ||
+    document.getElementById("emptyFilterBanner")?.classList.contains("show");
+  document.body.classList.toggle("has-banner", !!anyVisible);
+}
+
 function updateAlertBanner() {
   const banner = document.getElementById("alertBanner");
   const textEl = document.getElementById("alertBannerText");
   if (!banner || !textEl) return;
   if (!store.alertTarget) {
     banner.classList.remove("show");
+    syncBannerOffsetClass();
     return;
   }
   textEl.textContent = "초록불 대기 중 · " + store.alertTarget.name;
   banner.classList.add("show");
+  syncBannerOffsetClass();
 }
 
 function checkBackgroundAlert(now) {
@@ -200,10 +216,65 @@ function boot() {
   const regionBanner = document.getElementById("regionBanner");
   const regionBannerText = document.getElementById("regionBannerText");
   const regionBannerCta = document.getElementById("regionBannerCta");
+  const emptyFilterBanner = document.getElementById("emptyFilterBanner");
+  const emptyFilterText = document.getElementById("emptyFilterText");
+  const emptyFilterCta = document.getElementById("emptyFilterCta");
   let pendingBannerMode = null;
 
   regionBannerCta?.addEventListener("click", () => {
     if (pendingBannerMode) setMode(pendingBannerMode, true);
+  });
+
+  function findNearestSignal(wantRegistered) {
+    const center = store.gps.active && store.gps.lat != null
+      ? { lat: store.gps.lat, lng: store.gps.lng }
+      : getMapCenter();
+    const now = Date.now();
+    const isPed = store.signalMode === "ped";
+    let best = null;
+    let bestDist = Infinity;
+
+    const consider = (region, id, lat, lng, isReg) => {
+      if (wantRegistered ? !isReg : isReg) return;
+      const d = distMeters(center.lat, center.lng, lat, lng);
+      if (d < bestDist) {
+        bestDist = d;
+        best = { region, id, lat, lng };
+      }
+    };
+
+    for (const cw of store.allCrosswalks) {
+      if (!cw.lat || !cw.lon || (cw.hasSignal === false && !cw.custom)) continue;
+      const cwMode = cw.signalType === "car" ? "car" : "ped";
+      if (cwMode !== store.signalMode) continue;
+      const st = getManualStateForCw(cw, now);
+      consider("anyang", cw.id, cw.lat, cw.lon, !!st.anchor);
+    }
+
+    for (const ix of store.seoulMap) {
+      const ext = extractSeoulSignals(store.seoulLive[ix.id], store.learnedMem["seoul:" + ix.id], now);
+      const isReg = ext.hasData || isUsableLearnedSnapshot(store.learnedMem["seoul:" + ix.id], now);
+      consider("seoul", ix.id, ix.lat, ix.lng, isReg);
+    }
+
+    if (!isPed) {
+      for (const ix of store.ulsanMap) {
+        const isReg = !!store.ulsanLive[ix.crsrdId];
+        consider("ulsan", ix.crsrdId, ix.lat, ix.lng, isReg);
+      }
+    }
+    return best;
+  }
+
+  emptyFilterCta?.addEventListener("click", async () => {
+    await ensureAllDatasetsForSearch();
+    const wantReg = store.filterStatus === "registered";
+    const target = findNearestSignal(wantReg);
+    if (!target) {
+      showToast("아직 조건에 맞는 신호등이 없어요");
+      return;
+    }
+    openTarget({ ...target, jump: true });
   });
 
   setRendererCallbacks({
@@ -213,12 +284,30 @@ function boot() {
       if (!info) {
         regionBanner.classList.remove("show");
         pendingBannerMode = null;
+        syncBannerOffsetClass();
         return;
       }
       pendingBannerMode = info.targetMode;
       regionBannerText.textContent = info.text;
       regionBannerCta.textContent = info.cta;
       regionBanner.classList.add("show");
+      syncBannerOffsetClass();
+    },
+    onEmptyFilter: (status) => {
+      if (!emptyFilterBanner) return;
+      if (!status) {
+        emptyFilterBanner.classList.remove("show");
+        syncBannerOffsetClass();
+        return;
+      }
+      emptyFilterText.textContent =
+        status === "registered"
+          ? "이 화면에 등록된 신호등이 없어요"
+          : "이 화면에 미등록 신호등이 없어요";
+      emptyFilterCta.textContent =
+        status === "registered" ? "가까운 등록 신호 보기" : "가까운 미등록 신호 보기";
+      emptyFilterBanner.classList.add("show");
+      syncBannerOffsetClass();
     },
   });
 

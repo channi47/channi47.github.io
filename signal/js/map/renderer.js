@@ -36,11 +36,13 @@ let visibleSeoulIds = [];
 let tickTimer = null;
 let onSelectCallback = null;
 let onRegionBannerCallback = null;
+let onEmptyFilterCallback = null;
 let autoSwitchedUlsanOnce = false;
 
-export function setRendererCallbacks({ onSelect, onRegionBanner }) {
+export function setRendererCallbacks({ onSelect, onRegionBanner, onEmptyFilter }) {
   onSelectCallback = onSelect;
   onRegionBannerCallback = onRegionBanner;
+  onEmptyFilterCallback = onEmptyFilter;
 }
 
 export function arrowSvg(type, deg, color) {
@@ -928,6 +930,19 @@ export function syncViewport({ fromTick = false } = {}) {
   renderAnyangViewport(map, sw, ne, lv, now);
   renderSeoulViewport(map, sw, ne, lv, now);
   renderUlsanViewport(map, sw, ne, lv, now);
+
+  if (onEmptyFilterCallback) {
+    const visibleTotal =
+      Object.keys(anyangOverlays).length +
+      Object.keys(seoulCenterOverlays).length +
+      Object.keys(seoulDirOverlays).length +
+      Object.keys(ulsanOverlays).length;
+    if (store.filterStatus !== "all" && visibleTotal === 0) {
+      onEmptyFilterCallback(store.filterStatus);
+    } else {
+      onEmptyFilterCallback(null);
+    }
+  }
 
   // Smart Seoul auto-fetch on zoomed-in idle: ONLY after Firebase learned preload finishes,
   // and skip any intersection that already has a live cache OR an active learned/shared snapshot!

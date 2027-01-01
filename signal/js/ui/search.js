@@ -1,6 +1,8 @@
 import { REGIONS } from "../config.js";
 import { searchLocations } from "../search-index.js";
+import { fmtCalTime, isUsableLearnedSnapshot } from "../signal-engine.js";
 import { store } from "../state.js";
+import { getManualStateForCw } from "../api/firebase.js";
 import { getMapCenter, panToLocation } from "../map/kakao-map.js";
 
 function fmtDist(m) {
@@ -48,6 +50,56 @@ export function initSearchUI({ onSelectLocation, onEnsureDatasets }) {
     if (onSelectLocation) onSelectLocation(item);
   }
 
+  function getRegionStats(regionId) {
+    const now = Date.now();
+    if (regionId === "seoul") {
+      const total = store.seoulMap.length || 2758;
+      let ready = 0;
+      let latestAt = 0;
+      for (const ix of store.seoulMap) {
+        const live = store.seoulLive[ix.id];
+        const learned = store.learnedMem["seoul:" + ix.id];
+        if (live && live.item) {
+          ready++;
+          if (live.fetchedAt > latestAt) latestAt = live.fetchedAt;
+        } else if (isUsableLearnedSnapshot(learned, now)) {
+          ready++;
+          if (learned.at > latestAt) latestAt = learned.at;
+        }
+      }
+      const pct = Math.round((ready / total) * 100);
+      return {
+        line1: "실시간 · " + pct + "% 확인",
+        line2: latestAt ? fmtCalTime(latestAt, now) + " 갱신" : "보행·차량",
+      };
+    }
+    if (regionId === "ulsan") {
+      const total = store.ulsanMap.length || 402;
+      const ready = Object.keys(store.ulsanLive).length;
+      const pct = ready ? Math.round((ready / total) * 100) : 99;
+      return {
+        line1: "실시간 · " + pct + "%",
+        line2: store.ulsanFetchedAt ? fmtCalTime(store.ulsanFetchedAt, now) + " 갱신" : "차량 신호",
+      };
+    }
+    const anyangList = store.allCrosswalks.filter(c => c.hasSignal !== false || c.custom);
+    const total = anyangList.length || 367;
+    let ready = 0;
+    let latestAt = 0;
+    for (const cw of anyangList) {
+      const st = getManualStateForCw(cw, now);
+      if (st.anchor) {
+        ready++;
+        if (st.anchor.ts > latestAt) latestAt = st.anchor.ts;
+      }
+    }
+    const pct = total ? Math.round((ready / total) * 100) : 0;
+    return {
+      line1: ready + "/" + total + " 등록 (" + pct + "%)",
+      line2: latestAt ? fmtCalTime(latestAt, now) + " 등록" : "직접 측정",
+    };
+  }
+
   function renderPanel() {
     const q = input.value.trim();
     clearBtn.hidden = !q;
@@ -57,15 +109,19 @@ export function initSearchUI({ onSelectLocation, onEnsureDatasets }) {
       activeIdx = -1;
 
       const chipsHtml =
-        '<div class="search-section-head"><span>지역 바로가기</span></div>' +
+        '<div class="search-section-head"><span>지역 바로가기 · 실시간 현황</span></div>' +
         '<div class="search-region-chips">' +
-          Object.values(REGIONS).map(rg =>
-            '<button type="button" class="region-chip" data-region="' + rg.id + '">' +
-              '<span class="rc-dot" style="background:' + rg.color + ';"></span>' +
-              '<span>' + rg.name + '</span>' +
-              '<span class="rc-sub">' + (rg.supportsPed && rg.supportsCar ? "보행·차량" : (rg.supportsPed ? "보행" : "차량")) + '</span>' +
-            '</button>'
-          ).join("") +
+          Object.values(REGIONS).map(rg => {
+            const stats = getRegionStats(rg.id);
+            return (
+              '<button type="button" class="region-chip" data-region="' + rg.id + '">' +
+                '<span class="rc-dot" style="background:' + rg.color + ';"></span>' +
+                '<span>' + rg.name + '</span>' +
+                '<span class="rc-sub">' + escapeHtml(stats.line1) + '</span>' +
+                '<span class="rc-sub">' + escapeHtml(stats.line2) + '</span>' +
+              '</button>'
+            );
+          }).join("") +
         '</div>';
 
       let recentHtml = "";
@@ -88,7 +144,7 @@ export function initSearchUI({ onSelectLocation, onEnsureDatasets }) {
           '</div>';
       } else {
         recentHtml =
-          '<div class="search-empty-hint">교차로 이름, 동/도로명, 초성(예: <b>ㅂㅁㅅㄱㄹ</b>, <b>ㄱㅇㅌ</b>)으로<br>전국 3,527곳 신호등을 바로 찾아보세요.</div>';
+          '<div class="search-empty-hint">교차로 이름, 동/도로명, 초성(예: <b>ㅂㅁㅅㄱㄹ</b>, <b>ㄱㅇㅌ</b>)으로<br>신호등을 바로 찾아보세요.</div>';
       }
 
       body.innerHTML = chipsHtml + recentHtml;
@@ -100,16 +156,17 @@ export function initSearchUI({ onSelectLocation, onEnsureDatasets }) {
       ? { lat: store.gps.lat, lng: store.gps.lng }
       : getMapCenter();
 
-    currentItems = searchLocations(store.searchIndex, q, ref, 20);
+    currentItems = searchLocations(store.searchIndex, q, ref, 20, store.signalMode);
     activeIdx = currentItems.length ? 0 : -1;
 
+    const modeLabel = store.signalMode === "ped" ? "보행" : "차량";
     if (!currentItems.length) {
-      body.innerHTML = '<div class="search-empty-hint"><b>"' + escapeHtml(q) + '"</b>에 해당하는 신호등을 찾지 못했어요.</div>';
+      body.innerHTML = '<div class="search-empty-hint"><b>"' + escapeHtml(q) + '"</b>에 해당하는 ' + modeLabel + ' 신호등을 찾지 못했어요.</div>';
       return;
     }
 
     body.innerHTML =
-      '<div class="search-section-head"><span>검색 결과 ' + currentItems.length + '건</span></div>' +
+      '<div class="search-section-head"><span>' + modeLabel + ' 검색 결과 ' + currentItems.length + '건</span></div>' +
       '<div class="search-list">' +
         currentItems.map((it, i) =>
           '<button type="button" class="search-item' + (i === activeIdx ? " active" : "") + '" data-idx="' + i + '">' +
