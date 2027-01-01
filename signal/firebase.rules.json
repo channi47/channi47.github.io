@@ -77,6 +77,17 @@
           ".validate": "newData.val() === null || newData.isBoolean()"
         }
       },
+      "audit_logs": {
+        "$logId": {
+          ".write": "(auth != null && auth.uid === 'REPLACE_WITH_YOUR_ADMIN_UID') || (newData.hasChildren(['id', 'action', 'deviceId', 'at']) && newData.child('at').isNumber())"
+        }
+      },
+      "blocked_devices": {
+        ".write": "auth != null && auth.uid === 'REPLACE_WITH_YOUR_ADMIN_UID'"
+      },
+      "blocked_ips": {
+        ".write": "auth != null && auth.uid === 'REPLACE_WITH_YOUR_ADMIN_UID'"
+      },
       "state": {
         "learned_cycles": {
           ".read": true,

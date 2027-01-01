@@ -2,7 +2,111 @@ import { FB_STATE_BASE, LEARNED_TTL_MS, LS_KEYS } from "../config.js";
 import { computeManualState, getTodSlot, updateLearnedSnapshot } from "../signal-engine.js";
 import { store } from "../state.js";
 
-let fbState = { anchors: {}, cfgs: {}, positions: {}, custom: {}, hidden: {}, groups: {}, tod: {}, feedback: {} };
+const LS_DEVICE_ID = "sig_v2_device_id";
+const SS_CLIENT_IP = "sig_v2_client_ip";
+let cachedIp = (() => {
+  try { return sessionStorage.getItem(SS_CLIENT_IP) || null; } catch { return null; }
+})();
+
+function detectDeviceLabel() {
+  try {
+    const ua = navigator.userAgent || "";
+    const os = /Android/i.test(ua) ? "Android"
+      : /iPhone|iPad|iPod/i.test(ua) ? "iOS"
+      : /Windows/i.test(ua) ? "Windows"
+      : /Mac OS X/i.test(ua) ? "macOS"
+      : /Linux/i.test(ua) ? "Linux" : "기타 OS";
+    const br = /Whale/i.test(ua) ? "Whale"
+      : /SamsungBrowser/i.test(ua) ? "Samsung"
+      : /Edg/i.test(ua) ? "Edge"
+      : /Chrome|CriOS/i.test(ua) ? "Chrome"
+      : /Safari/i.test(ua) ? "Safari"
+      : /Firefox|FxiOS/i.test(ua) ? "Firefox" : "브라우저";
+    return os + " · " + br;
+  } catch {
+    return "알 수 없는 기기";
+  }
+}
+
+export function getDeviceId() {
+  try {
+    let id = localStorage.getItem(LS_DEVICE_ID);
+    if (!id) {
+      id = "dev_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+      localStorage.setItem(LS_DEVICE_ID, id);
+    }
+    return id;
+  } catch {
+    return "dev_anon";
+  }
+}
+
+export function getClientIdentity() {
+  return {
+    deviceId: getDeviceId(),
+    deviceLabel: detectDeviceLabel(),
+    ip: cachedIp,
+  };
+}
+
+function ipToKey(ip) {
+  return String(ip || "").replace(/[.#$\[\]]/g, "_");
+}
+
+export function isCurrentUserBlocked() {
+  const devId = getDeviceId();
+  if (fbState.blocked_devices && fbState.blocked_devices[devId]) return true;
+  if (cachedIp && fbState.blocked_ips && fbState.blocked_ips[ipToKey(cachedIp)]) return true;
+  return false;
+}
+
+(function fetchIpOnce() {
+  if (cachedIp || typeof fetch !== "function") return;
+  fetch("https://api64.ipify.org?format=json")
+    .then(r => (r.ok ? r.json() : null))
+    .then(j => {
+      if (j && j.ip) {
+        cachedIp = String(j.ip);
+        try { sessionStorage.setItem(SS_CLIENT_IP, cachedIp); } catch {}
+      }
+    })
+    .catch(() => {});
+})();
+
+function recordAuditLog(action, targetId, prevVal, nextVal) {
+  const who = getClientIdentity();
+  const at = Date.now();
+  const logId = at + "_" + Math.random().toString(36).slice(2, 7);
+  const entry = {
+    id: String(targetId),
+    action,
+    deviceId: who.deviceId,
+    deviceLabel: who.deviceLabel,
+    ip: who.ip || null,
+    prev: prevVal ?? null,
+    next: nextVal ?? null,
+    at,
+  };
+  if (!fbState.audit_logs) fbState.audit_logs = {};
+  fbState.audit_logs[logId] = entry;
+  fbPut("audit_logs/" + encodeURIComponent(logId), entry);
+}
+
+let fbState = {
+  anchors: {},
+  cfgs: {},
+  positions: {},
+  custom: {},
+  hidden: {},
+  admin_hidden: {},
+  groups: {},
+  tod: {},
+  feedback: {},
+  missing_reports: {},
+  audit_logs: {},
+  blocked_devices: {},
+  blocked_ips: {},
+};
 let eventSource = null;
 let seoulLearnedPreloaded = false;
 
@@ -112,15 +216,18 @@ export function loadCfg(cwOrId) {
 }
 
 export function saveCfg(id, red, green, measured = true) {
-  const obj = { red: Math.round(red), green: Math.round(green), measured: !!measured };
+  if (isCurrentUserBlocked()) return;
+  const obj = { red: Math.round(red), green: Math.round(green), measured: !!measured, by: getClientIdentity() };
   const slot = getTodSlot(Date.now());
   const members = getGroupMembers(id);
   if (!fbState.cfgs) fbState.cfgs = {};
   members.forEach(mid => {
+    const prev = fbState.cfgs[mid] || loadCfg(mid);
     try { localStorage.setItem(cfgKey(mid), JSON.stringify(obj)); } catch {}
     fbState.cfgs[mid] = obj;
     fbPut("cfgs/" + encodeURIComponent(mid), obj);
     saveTodSlot(mid, slot, obj);
+    if (mid === id) recordAuditLog("cfg", mid, prev?.red ? prev : null, obj);
   });
   store.emit("anyang:changed");
 }
@@ -132,21 +239,25 @@ export function loadAnchor(id) {
 }
 
 export function saveAnchor(id, phase) {
+  if (isCurrentUserBlocked()) return;
   const now = Date.now();
-  const obj = { phase, ts: now };
+  const obj = { phase, ts: now, by: getClientIdentity() };
   const slot = getTodSlot(now);
   const members = getGroupMembers(id);
   if (!fbState.anchors) fbState.anchors = {};
   members.forEach(mid => {
+    const prev = fbState.anchors[mid] || loadAnchor(mid);
     try { localStorage.setItem(anchorKey(mid), JSON.stringify(obj)); } catch {}
     fbState.anchors[mid] = obj;
     fbPut("anchors/" + encodeURIComponent(mid), obj);
     saveTodSlot(mid, slot, { phase, ts: now });
+    if (mid === id) recordAuditLog("anchor", mid, prev || null, obj);
   });
   store.emit("anyang:changed");
 }
 
 export function copyAnchorToMembers(anchor, members) {
+  if (isCurrentUserBlocked()) return;
   if (!anchor || !Array.isArray(members)) return;
   if (!fbState.anchors) fbState.anchors = {};
   members.forEach(mid => {
@@ -158,9 +269,11 @@ export function copyAnchorToMembers(anchor, members) {
 }
 
 export function resetSignal(id) {
+  if (isCurrentUserBlocked()) return 0;
   const members = getGroupMembers(id);
   const todAll = loadTodAll();
   members.forEach(mid => {
+    const prevAnchor = fbState.anchors?.[mid] || loadAnchor(mid);
     try {
       localStorage.removeItem(anchorKey(mid));
       localStorage.removeItem(cfgKey(mid));
@@ -172,6 +285,7 @@ export function resetSignal(id) {
     fbDelete("anchors/" + encodeURIComponent(mid));
     fbDelete("cfgs/" + encodeURIComponent(mid));
     fbDelete("tod/" + encodeURIComponent(mid));
+    if (mid === id && prevAnchor) recordAuditLog("reset", mid, prevAnchor, null);
   });
   try { localStorage.setItem(LS_KEYS.tod, JSON.stringify(todAll)); } catch {}
   store.emit("anyang:changed");
@@ -187,6 +301,7 @@ export function getCwGeometry(cw) {
 }
 
 export function setCwGeometry(id, p1, p2) {
+  if (isCurrentUserBlocked()) return null;
   const cLat = (p1.lat + p2.lat) / 2;
   const cLng = (p1.lng + p2.lng) / 2;
   const cosLatM = 111320 * Math.cos(cLat * Math.PI / 180);
@@ -194,6 +309,7 @@ export function setCwGeometry(id, p1, p2) {
   const dy = -(p2.lat - p1.lat) * 111320;
   const len = Math.max(4, Math.hypot(dx, dy));
   const ang = ((Math.atan2(dy, dx) * 180) / Math.PI + 180) % 180;
+  const prev = fbState.positions?.[id] || readLS(posKey(id), null);
   const obj = {
     lat: Number(cLat.toFixed(6)),
     lon: Number(cLng.toFixed(6)),
@@ -201,22 +317,27 @@ export function setCwGeometry(id, p1, p2) {
     p2: { lat: Number(p2.lat.toFixed(6)), lng: Number(p2.lng.toFixed(6)) },
     lengthNum: Number(len.toFixed(1)),
     angle: Number(ang.toFixed(1)),
+    by: getClientIdentity(),
   };
   try { localStorage.setItem(posKey(id), JSON.stringify(obj)); } catch {}
   if (!fbState.positions) fbState.positions = {};
   fbState.positions[id] = obj;
   fbPut("positions/" + encodeURIComponent(id), obj);
+  recordAuditLog("position", id, prev || null, obj);
   store.emit("anyang:changed");
   return obj;
 }
 
 export function addCustomCrosswalk(cw) {
+  if (isCurrentUserBlocked()) return;
+  const enriched = { ...cw, by: getClientIdentity() };
   const list = loadCustomCrosswalks();
-  list.push(cw);
+  list.push(enriched);
   try { localStorage.setItem(LS_KEYS.custom, JSON.stringify(list)); } catch {}
   if (!fbState.custom) fbState.custom = {};
-  fbState.custom[cw.id] = cw;
-  fbPut("custom/" + encodeURIComponent(cw.id), cw);
+  fbState.custom[enriched.id] = enriched;
+  fbPut("custom/" + encodeURIComponent(enriched.id), enriched);
+  recordAuditLog("custom", enriched.id, null, enriched);
   store.allCrosswalks = store.baseCrosswalks.concat(list);
   store.emit("anyang:changed");
   store.emit("datasets:updated");
@@ -367,6 +488,9 @@ export function startFirebaseSync() {
           admin_hidden: {},
           feedback: {},
           missing_reports: {},
+          audit_logs: {},
+          blocked_devices: {},
+          blocked_ips: {},
           groups: {},
           tod: {},
           ...data,

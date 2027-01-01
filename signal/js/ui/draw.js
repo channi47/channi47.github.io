@@ -140,6 +140,74 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
     tmpOverlays.push(dotOv);
   }
 
+  function renderQuickNameChips(items) {
+    const box = document.getElementById("quickNameChips");
+    if (!box) return;
+    box.innerHTML = items.map(it =>
+      '<button type="button" class="qname-chip" data-qname="' + String(it.value).replace(/"/g, "&quot;") + '">' +
+        it.label +
+      '</button>'
+    ).join("");
+    box.querySelectorAll("[data-qname]").forEach(chip => {
+      chip.addEventListener("click", () => {
+        nameInput.value = chip.dataset.qname || "";
+        nameInput.focus();
+      });
+    });
+  }
+
+  function suggestAddressNames(drawn) {
+    const isCar = drawn.signalType === "car";
+    const suffix = isCar ? " 신호등" : " 횡단보도";
+    const fallback = isCar
+      ? [
+          { label: "사거리", value: "사거리 자동차 신호" },
+          { label: "교차로", value: "교차로 직진 신호" },
+          { label: "역 앞", value: "역 앞 신호등" },
+        ]
+      : [
+          { label: "학교 앞", value: "학교 앞 횡단보도" },
+          { label: "역 출구 앞", value: "역 출구 앞 횡단보도" },
+          { label: "아파트 앞", value: "아파트 정문 앞 횡단보도" },
+          { label: "사거리", value: "사거리 횡단보도" },
+        ];
+    renderQuickNameChips(fallback);
+
+    try {
+      const Geocoder = window.kakao?.maps?.services?.Geocoder;
+      if (!Geocoder) return;
+      const geocoder = new Geocoder();
+      geocoder.coord2Address(drawn.lng, drawn.lat, (result, status) => {
+        if (status !== window.kakao.maps.services.Status.OK || !result || !result[0]) return;
+        const r = result[0];
+        const roadName = r.road_address?.road_name || "";
+        const bldg = r.road_address?.building_name || "";
+        const dong = r.address?.region_3depth_name || "";
+        if (dong) drawn.resolvedDong = dong;
+
+        const recs = [];
+        const seen = new Set();
+        const pushRec = (label, value) => {
+          if (!value || seen.has(value)) return;
+          seen.add(value);
+          recs.push({ label, value });
+        };
+
+        if (bldg) pushRec(bldg + " 앞", bldg + " 앞" + suffix);
+        if (roadName) pushRec(roadName + suffix, roadName + suffix);
+        if (dong && roadName) pushRec(dong + " · " + roadName, dong + " " + roadName + suffix);
+        if (dong) pushRec(dong + suffix, dong + suffix);
+
+        if (recs.length) {
+          renderQuickNameChips(recs.slice(0, 4));
+          if (!nameInput.value.trim()) {
+            nameInput.placeholder = "예: " + recs[0].value;
+          }
+        }
+      });
+    } catch {}
+  }
+
   function openNameModal(drawn) {
     pendingDrawn = drawn;
     const isCar = drawn.signalType === "car";
@@ -149,7 +217,8 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
         ? "횡단보도 선택 완료! (길이 약 " + drawn.lengthNum + "m)"
         : "횡단보도 위치 선택 완료!";
     nameInput.value = "";
-    nameInput.placeholder = isCar ? "예: 문래동사거리 직진" : "예: 우리 학교 앞, 평촌역 2번 출구";
+    nameInput.placeholder = isCar ? "예: 강남대로 자동차 신호" : "주소 기반 추천 이름 불러오는 중…";
+    suggestAddressNames(drawn);
     addModal.classList.add("open");
     setTimeout(() => nameInput.focus(), 80);
   }
@@ -264,7 +333,7 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
     const cw = {
       id: "custom_" + Date.now(),
       name,
-      dong: isCar ? "직접 등록 · 차량" : "직접 등록 · 보행",
+      dong: (g.resolvedDong ? g.resolvedDong + " · " : "") + (isCar ? "직접 등록 · 차량" : "직접 등록 · 보행"),
       signalType: isCar ? "car" : "ped",
       hasSignal: true,
       isIntersection: true,
