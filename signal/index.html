@@ -2458,7 +2458,7 @@
         for (let i = 0; i < claimedPedMids.length; i++) {
           const dy = (lat - claimedPedMids[i][0]) * 111320;
           const dx = (lng - claimedPedMids[i][1]) * 111320 * Math.cos(lat * Math.PI / 180);
-          if (dy * dy + dx * dx < 144) return true; // 12m 이내 동일 횡단보도
+          if (dy * dy + dx * dx < 256) return true; // 16m 이내 동일/교차 횡단보도 중복 제거
         }
         return false;
       };
@@ -2571,8 +2571,8 @@
             const cs = item ? item[d.k + "PdsgRmdrCs"] : null;
             const hasLive = !!st;
             const isOsm = rawDir.src === "osm";
-            // 실제 OSM 건널목이 아닌 추측 도로 선(road)은 미보정 회색일 때 아예 그리지 않음!
-            if (!hasLive && !isOsm) continue;
+            // 실제 OSM 건널목(src: "osm")만 지도에 선으로 그림 — 추측 도로 선(road)은 실시간이어도 도로 위에 띄우지 않음!
+            if (!isOsm) continue;
             cands.push({ d, cwInfo, st, cs, hasLive, isOsm, isCard: !!CARDINAL_SET[d.k] });
           }
           // 우선순위: 실시간 > 실제 OSM 건널목 > 동서남북(직각) 방향
@@ -2868,23 +2868,35 @@
       if (map.getLevel() > 4) return;
       let hasAnyLive = false;
       const now = Date.now();
+      const b = map.getBounds();
+      const sw = b.getSouthWest(), ne = b.getNorthEast();
+      let retryBudget = 2; // 1초 틱당 최대 2곳만 재요청 (일 1,000건 한도 보호)
       for (const id of Object.keys(seoulLive)) {
         const rec = seoulLive[id];
         if (!rec || !rec.item) continue;
         hasAnyLive = true;
-        // 현재 보고 있는 교차로가 0초에 머무르면 15초 쿨다운으로 1회 자동 재보정
-        if (selectedSeoulId === id && now - (rec.fetchedAt || 0) > 15000 && now - (seoulAutoRetryAt[id] || 0) > 15000) {
-          let allZero = true;
-          let saw = false;
+        const ovEntry = seoulOverlays[id];
+        if (!ovEntry) continue;
+        const ix = ovEntry.ix;
+        const inView = ix && ix.lat >= sw.getLat() && ix.lat <= ne.getLat() && ix.lng >= sw.getLng() && ix.lng <= ne.getLng();
+        if (!inView && selectedSeoulId !== id) continue;
+        // 화면에 보이는 교차로에서 보행/차량 어느 한 방향이라도 0초에 도달하면 즉시 재보정 (15초 쿨다운, Worker 캐시와 동일)
+        if (retryBudget > 0 && now - (rec.fetchedAt || 0) > 15000 && now - (seoulAutoRetryAt[id] || 0) > 15000) {
+          let anyZero = false;
+          const fields = signalMode === "ped" ? ["PdsgRmdrCs"] : ["StsgRmdrCs", "LtsgRmdrCs"];
           for (const d of ULSAN_DIRS) {
-            const pCs = rec.item[d.k + "PdsgRmdrCs"];
-            if (pCs != null && Number(pCs) < 30000) {
-              saw = true;
-              if (seoulRemainingSec(pCs, rec.fetchedAt) > 0) { allZero = false; break; }
+            for (const f of fields) {
+              const raw = rec.item[d.k + f];
+              if (raw != null && Number(raw) >= 0 && Number(raw) < 30000) {
+                const sec = seoulRemainingSec(raw, rec.fetchedAt);
+                if (sec !== null && sec <= 0) { anyZero = true; break; }
+              }
             }
+            if (anyZero) break;
           }
-          if (saw && allZero) {
+          if (anyZero) {
             seoulAutoRetryAt[id] = now;
+            retryBudget--;
             fetchSeoulLive(id, true);
           }
         }
