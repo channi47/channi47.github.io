@@ -2610,7 +2610,7 @@
         }
       }
     }
-    const LEARNED_TTL_MS = 30 * 60 * 1000; // 30분 내 동일 시간대 학습본은 API 0회 재사용
+    const LEARNED_TTL_MS = 4 * 60 * 60 * 1000; // 4시간 내 동일 시간대 학습본은 API 0회 재사용 (클릭마다 재호출 안 함)
     const learnedMem = {}; // key: "seoul:id" | "ulsan:id" -> { slot, at, dirs: { dirKey: { phase, remSec, at, greenSec, redSec } } }
     function getTodSlot(ts) {
       const h = new Date(ts || Date.now()).getHours();
