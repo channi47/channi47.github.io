@@ -2524,30 +2524,27 @@
               seenKeys[dk] = true;
               drawnDirs++;
               if (!dirStore[dk]) {
-                const base = new kakao.maps.Polyline({ path: cwInfo.path, strokeWeight: 8, strokeColor: color, strokeOpacity: hasLive ? 0.92 : 0.78, zIndex: 15 });
-                const dash = new kakao.maps.Polyline({ path: cwInfo.path, strokeWeight: 3, strokeColor: dashCol, strokeOpacity: 0.95, strokeStyle: "shortdash", zIndex: 16 });
+                const base = new kakao.maps.Polyline({ path: cwInfo.path, strokeWeight: hasLive ? 10 : 6, strokeColor: color, strokeOpacity: hasLive ? 0.96 : 0.48, strokeStyle: "solid", zIndex: hasLive ? 3 : 2 });
+                const dash = new kakao.maps.Polyline({ path: cwInfo.path, strokeWeight: hasLive ? 5 : 3, strokeColor: dashCol, strokeOpacity: hasLive ? 0.98 : 0.68, strokeStyle: "shortdash", zIndex: hasLive ? 4 : 3 });
                 const el = document.createElement("button");
                 el.type = "button";
-                el.style.cssText = "display:inline-flex;align-items:center;justify-content:center;height:18px;padding:0 5px;border-radius:999px;border:1.5px solid #fff;color:#fff;font-size:10px;font-weight:900;font-variant-numeric:tabular-nums;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.4);";
+                el.style.cssText = "display:inline-flex;align-items:center;justify-content:center;height:20px;padding:0 6px;border-radius:999px;border:1.5px solid #fff;color:#fff;font-size:10.5px;font-weight:900;font-variant-numeric:tabular-nums;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.4);";
                 el.addEventListener("click", (e) => { e.stopPropagation(); openSeoulSheet(ix.id); });
-                const lbl = new kakao.maps.CustomOverlay({ position: cwInfo.mid, content: el, yAnchor: 0.5, xAnchor: 0.5, zIndex: 20 });
+                const lbl = new kakao.maps.CustomOverlay({ position: cwInfo.mid, content: el, yAnchor: hasLive ? 1.55 : 0.5, xAnchor: 0.5, zIndex: hasLive ? 10 : 5 });
                 dirStore[dk] = { base, dash, lbl, el };
               }
               const s = dirStore[dk];
-              s.base.setOptions({ strokeColor: color, strokeOpacity: hasLive ? 0.92 : 0.78 });
-              s.dash.setOptions({ strokeColor: dashCol });
+              s.base.setOptions({ strokeWeight: hasLive ? 10 : 6, strokeColor: color, strokeOpacity: hasLive ? 0.96 : 0.48, zIndex: hasLive ? 3 : 2 });
+              s.dash.setOptions({ strokeWeight: hasLive ? 5 : 3, strokeColor: dashCol, strokeOpacity: hasLive ? 0.98 : 0.68, zIndex: hasLive ? 4 : 3 });
               s.el.style.background = color;
               s.el.textContent = hasLive ? (sec !== null ? (sec + "s") : "●") : "";
-              s.el.style.width = hasLive ? "auto" : "12px";
-              s.el.style.height = hasLive ? "20px" : "12px";
+              s.el.style.width = hasLive ? "auto" : "10px";
+              s.el.style.height = hasLive ? "20px" : "10px";
               s.el.style.padding = hasLive ? "0 6px" : "0";
+              s.el.style.borderWidth = hasLive ? "1.5px" : "1.5px";
               if (!s.base.getMap()) s.base.setMap(map);
               if (!s.dash.getMap()) s.dash.setMap(map);
-              if (hasLive) {
-                if (!s.lbl.getMap()) s.lbl.setMap(map);
-              } else {
-                if (s.lbl.getMap()) s.lbl.setMap(null);
-              }
+              if (!s.lbl.getMap()) s.lbl.setMap(map);
             } else {
               const sSt = item ? item[d.k + "StsgStatNm"] : null;
               const sCs = item ? item[d.k + "StsgRmdrCs"] : null;
