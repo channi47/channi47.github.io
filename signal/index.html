@@ -858,7 +858,7 @@
     }
     if (fbState.positions && typeof fbState.positions === "object") {
       Object.entries(fbState.positions).forEach(([id, v]) => {
-        if (v && typeof v.lat === "number") localStorage.setItem(posKey(id), JSON.stringify(v));
+        if (v && typeof v.lat === "number" && typeof v.lon === "number") localStorage.setItem(posKey(id), JSON.stringify(v));
       });
     }
     if (fbState.hidden && typeof fbState.hidden === "object") {
@@ -967,6 +967,8 @@
     return { x: e.clientX, y: e.clientY };
   }
   function onGlobalDragMove(ev) {
+    // Disabled on map browse to prevent accidental crosswalk shifts during panning (use 설정 -> 위치 이동).
+    return;
     if (!dragState) return;
     const pt = getDragPt(ev);
     if (!dragState.active) {
@@ -996,6 +998,9 @@
   function onGlobalDragEnd(ev) {
     if (!dragState) return;
     clearTimeout(dragState.timer);
+    if (dragState.active && map) map.setDraggable(true);
+    dragState = null;
+    return;
     const ds = dragState;
     if (ds.active) {
       ds.wrap.classList.remove("dragging");
@@ -1856,21 +1861,26 @@
       // Left-turn arrow relative to driving UP (straight up then bends left)
       return '<svg width="10" height="10" viewBox="0 0 16 16" style="flex:0 0 10px;transform:rotate(' + deg + 'deg);display:block;"><path d="M11 14V8C11 6.3 9.7 5 8 5H3M3 5L6.5 1.8M3 5L6.5 8.2" stroke="' + color + '" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
     }
+    function isValidMs(ms) {
+      if (ms == null) return false;
+      const n = Number(ms);
+      return !Number.isNaN(n) && n >= 0 && n < 250000;
+    }
     function getActiveDirSignals(item) {
       if (!item) return [];
       const out = [];
       for (const d of ULSAN_DIRS) {
         if (signalMode === "ped") {
           const pStts = item[d.k + "PdsgSttsNm"], pMs = item[d.k + "PdsgRmndCs"];
-          const useP = pStts && pMs != null && !Number.isNaN(Number(pMs)) && Number(pMs) > 0;
+          const useP = pStts && isValidMs(pMs);
           if (!useP) continue;
           const isGreen = String(pStts).toLowerCase().includes("allowed") || String(pStts).toLowerCase().includes("green");
           out.push({ d, primaryType: "ped", kind: "보행", isGreen, rawMs: Number(pMs), st: null, lt: null });
         } else {
           const sStts = item[d.k + "StsgSttsNm"], sMs = item[d.k + "StsgRmndCs"];
           const lStts = item[d.k + "LtsgSttsNm"], lMs = item[d.k + "LtsgRmndCs"];
-          const useS = sStts && sMs != null && !Number.isNaN(Number(sMs)) && Number(sMs) > 0;
-          const useL = lStts && lMs != null && !Number.isNaN(Number(lMs)) && Number(lMs) > 0;
+          const useS = sStts && isValidMs(sMs);
+          const useL = lStts && isValidMs(lMs);
           if (!useS && !useL) continue;
           const st = useS ? { isGreen: String(sStts).toLowerCase().includes("allowed") || String(sStts).toLowerCase().includes("green"), rawMs: Number(sMs) } : null;
           const lt = useL ? { isGreen: String(lStts).toLowerCase().includes("allowed") || String(lStts).toLowerCase().includes("green"), rawMs: Number(lMs) } : null;
@@ -1999,33 +2009,35 @@
               entry.stripes[dk] = { base, dash, lbl, lblEl };
             }
             const s = entry.stripes[dk];
-            s.lbl.setPosition(isPed ? cwInfo.mid : cwInfo.carMid);
+            const posMode = isPed ? "ped" : "car";
+            if (s.posMode !== posMode) {
+              s.lbl.setPosition(isPed ? cwInfo.mid : cwInfo.carMid);
+              s.posMode = posMode;
+            }
             s.lblEl.style.borderRadius = isPed ? "999px" : "6px";
             s.lblEl.style.borderColor = borderCol;
             s.lblEl.style.padding = isPed ? "2px 6px" : "2.5px 6px";
             if (isPed) {
               s.base.setOptions({ strokeWeight: 9, strokeColor: col });
               s.dash.setOptions({ strokeWeight: 5.5, strokeColor: innerCol, strokeStyle: "shortdash" });
-              s.base.setMap(map);
-              s.dash.setMap(map);
+              if (!s.barMounted) { s.base.setMap(map); s.dash.setMap(map); s.barMounted = true; }
               s.lblEl.style.color = badgeCol;
               s.lblEl.textContent = sec + "s";
             } else {
               // Vehicle mode: NO crosswalk bar at all — only the directional arrow badge on the approach road!
-              s.base.setMap(null);
-              s.dash.setMap(null);
+              if (s.barMounted !== false) { s.base.setMap(null); s.dash.setMap(null); s.barMounted = false; }
               const parts = [];
               if (sig.st) {
                 const c = sig.st.isGreen ? "#2be36d" : "#ff4d42";
-                parts.push('<span style="display:inline-flex;align-items:center;gap:1.5px;color:' + c + ';">' + arrowSvg("straight", cwInfo.driveDeg, c) + '<span>' + liveRemainingSec(sig.st.rawMs) + '</span></span>');
+                parts.push('<span style="display:inline-flex;align-items:center;gap:1.5px;color:' + c + ';">' + arrowSvg("straight", cwInfo.driveDeg, c) + '<span style="display:inline-block;min-width:14px;text-align:right;">' + liveRemainingSec(sig.st.rawMs) + '</span></span>');
               }
               if (sig.lt) {
                 const c = sig.lt.isGreen ? "#2be36d" : "#ff4d42";
-                parts.push('<span style="display:inline-flex;align-items:center;gap:1.5px;color:' + c + ';">' + arrowSvg("left", cwInfo.driveDeg, c) + '<span>' + liveRemainingSec(sig.lt.rawMs) + '</span></span>');
+                parts.push('<span style="display:inline-flex;align-items:center;gap:1.5px;color:' + c + ';">' + arrowSvg("left", cwInfo.driveDeg, c) + '<span style="display:inline-block;min-width:14px;text-align:right;">' + liveRemainingSec(sig.lt.rawMs) + '</span></span>');
               }
               s.lblEl.innerHTML = parts.join('<span style="color:#475569;margin:0 2px;">·</span>');
             }
-            s.lbl.setMap(map);
+            if (!s.lblMounted) { s.lbl.setMap(map); s.lblMounted = true; }
           }
           if (drawnCount === 0) {
             entry.ov.setMap(map);
@@ -2042,14 +2054,14 @@
           }
           for (const dk of Object.keys(entry.stripes)) {
             if (!activeKeys[dk]) {
-              entry.stripes[dk].base.setMap(null);
-              entry.stripes[dk].dash.setMap(null);
-              entry.stripes[dk].lbl.setMap(null);
+              const stObj = entry.stripes[dk];
+              stObj.base.setMap(null); stObj.dash.setMap(null); stObj.lbl.setMap(null);
+              stObj.barMounted = false; stObj.lblMounted = false;
             }
           }
         } else {
           // Zoomed out, filtered out, or no live dir data yet
-          Object.values(entry.stripes || {}).forEach(s => { s.base.setMap(null); s.dash.setMap(null); s.lbl.setMap(null); });
+          Object.values(entry.stripes || {}).forEach(s => { s.base.setMap(null); s.dash.setMap(null); s.lbl.setMap(null); s.barMounted = false; s.lblMounted = false; });
           const picked = pickLiveSignal(ulsanLive[id]);
           if (signalMode === "ped" && !picked) {
             entry.ov.setMap(null);
