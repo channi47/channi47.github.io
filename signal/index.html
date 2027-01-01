@@ -1805,9 +1805,16 @@
 
   // Boot Kakao Map
   function initMap() {
+    const _qp = new URLSearchParams(location.search);
+    const _qLat = parseFloat(_qp.get("lat"));
+    const _qLng = parseFloat(_qp.get("lng"));
+    const _qLv = parseInt(_qp.get("lv"), 10);
+    const _initLat = Number.isFinite(_qLat) ? _qLat : HOME.lat;
+    const _initLng = Number.isFinite(_qLng) ? _qLng : HOME.lng;
+    const _initLv = (Number.isFinite(_qLv) && _qLv >= 1 && _qLv <= 14) ? _qLv : 3;
     map = new kakao.maps.Map(document.getElementById("map"), {
-      center: new kakao.maps.LatLng(HOME.lat, HOME.lng),
-      level: 3
+      center: new kakao.maps.LatLng(_initLat, _initLng),
+      level: _initLv
     });
 
     kakao.maps.event.addListener(map, "click", (mouseEvent) => {
