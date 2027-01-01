@@ -174,9 +174,14 @@ function boot() {
 
   drawUI = initDrawUI({
     onCloseSheet: () => sheetUI.close(),
-    onFinished: (cwId) => {
+    onFinished: (cwId, opts = {}) => {
+      if (opts.signalType === "car" && store.signalMode !== "car") {
+        setMode("car", true);
+      } else if (opts.signalType === "ped" && store.signalMode !== "ped") {
+        setMode("ped", true);
+      }
       syncViewport();
-      sheetUI.open({ region: "anyang", id: cwId });
+      sheetUI.open({ region: "anyang", id: cwId, startMeasure: !!opts.openMeasure });
     },
     showToast,
   });
@@ -256,9 +261,9 @@ function boot() {
     store.onlyCalibrated = !store.onlyCalibrated;
     btnCal.classList.toggle("active", store.onlyCalibrated);
     btnCal.setAttribute("aria-pressed", String(store.onlyCalibrated));
-    btnCal.textContent = store.onlyCalibrated ? "보정됨 ✓" : "보정됨만";
+    btnCal.textContent = store.onlyCalibrated ? "시간 있는 것만 ✓" : "시간 있는 것만";
     syncViewport();
-    showToast(store.onlyCalibrated ? "실시간·보정된 신호등만 표시해요" : "전체 신호등을 표시해요");
+    showToast(store.onlyCalibrated ? "시간이 나오는 신호등만 보여드려요" : "모든 신호등을 보여드려요");
   });
 
   const btnInter = document.getElementById("btnInterFilter");
@@ -266,9 +271,9 @@ function boot() {
     store.onlyIntersections = !store.onlyIntersections;
     btnInter.classList.toggle("active", store.onlyIntersections);
     btnInter.setAttribute("aria-pressed", String(store.onlyIntersections));
-    btnInter.textContent = store.onlyIntersections ? "교차로만 ✓" : "교차로만";
+    btnInter.textContent = store.onlyIntersections ? "큰 사거리만 ✓" : "큰 사거리만";
     syncViewport();
-    showToast(store.onlyIntersections ? "교차로 횡단보도만 표시해요" : "단일로까지 모두 표시해요");
+    showToast(store.onlyIntersections ? "큰 사거리 횡단보도만 보여드려요" : "작은 길 횡단보도까지 다 보여드려요");
   });
 
   document.getElementById("btnOpenAdd")?.addEventListener("click", () => drawUI.startDrawMode("add"));
@@ -276,7 +281,7 @@ function boot() {
     resetAllHidden();
     updateContextDock();
     syncViewport();
-    showToast("숨긴 횡단보도를 모두 복원했어요");
+    showToast("숨긴 신호등을 모두 다시 꺼냈어요");
   });
 
   document.getElementById("alertBannerCancel")?.addEventListener("click", () => {

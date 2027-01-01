@@ -428,22 +428,41 @@ function renderSeoulViewport(map, sw, ne, lv, now) {
     return;
   }
 
-  const maxShown = lv <= 4 ? 100 : 160;
+  // Generous ~180m padding around viewport so crosswalks never vanish or flip to gray when an intersection center pans slightly off-screen
+  const padLat = 0.0016;
+  const padLng = 0.0020;
+  const minLat = sw.getLat() - padLat;
+  const maxLat = ne.getLat() + padLat;
+  const minLng = sw.getLng() - padLng;
+  const maxLng = ne.getLng() + padLng;
+
+  const isPed = store.signalMode === "ped";
+  const maxShown = lv <= 4 ? 140 : 180;
   const inView = [];
   for (const ix of store.seoulMap) {
-    if (ix.lat >= sw.getLat() && ix.lat <= ne.getLat() && ix.lng >= sw.getLng() && ix.lng <= ne.getLng()) {
+    if (ix.lat >= minLat && ix.lat <= maxLat && ix.lng >= minLng && ix.lng <= maxLng) {
       const extracted = extractSeoulSignals(store.seoulLive[ix.id], store.learnedMem["seoul:" + ix.id], now);
       if (store.onlyCalibrated && !extracted.hasData) continue;
-      inView.push({ ix, extracted });
+      const modeSigCount = extracted.signals.filter(s => (isPed ? s.isPed : !s.isPed)).length;
+      const isSecondary = (ix.name || "").includes("연등") ? 1 : 0;
+      inView.push({ ix, extracted, modeSigCount, isSecondary });
       if (inView.length >= maxShown) break;
     }
   }
 
-  // Priority: live > learned > uncalibrated (so calibrated crosswalks always win 16m dedup)
+  // Deterministic mode-aware priority:
+  // 1) Has signals for CURRENT mode (ped or car) > 2) live > learned > none > 3) main intersection > (연등) > 4) stable numeric ID
   const rank = (src) => (src === "live" ? 2 : (src === "learned" ? 1 : 0));
-  inView.sort((a, b) => rank(b.extracted.source) - rank(a.extracted.source));
+  inView.sort((a, b) =>
+    (Number(b.modeSigCount > 0) - Number(a.modeSigCount > 0)) ||
+    (rank(b.extracted.source) - rank(a.extracted.source)) ||
+    (a.isSecondary - b.isSecondary) ||
+    (Number(a.ix.id) - Number(b.ix.id))
+  );
 
-  visibleSeoulIds = inView.map(x => String(x.ix.id));
+  visibleSeoulIds = inView
+    .filter(({ ix }) => ix.lat >= sw.getLat() && ix.lat <= ne.getLat() && ix.lng >= sw.getLng() && ix.lng <= ne.getLng())
+    .map(x => String(x.ix.id));
 
   const claimedMids = [];
   const isNearClaimed = (lat, lng) => {
@@ -467,7 +486,6 @@ function renderSeoulViewport(map, sw, ne, lv, now) {
     return false;
   };
 
-  const isPed = store.signalMode === "ped";
   const activeIds = new Set();
 
   for (const { ix, extracted } of inView) {

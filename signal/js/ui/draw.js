@@ -1,68 +1,134 @@
 import { addCustomCrosswalk, setCwGeometry } from "../api/firebase.js";
-import { getMap } from "../map/kakao-map.js";
+import { getMap, setMapType } from "../map/kakao-map.js";
 import { store } from "../state.js";
 
-let drawPts = [];
+let firstPt = null;
 let tmpOverlays = [];
 let pendingDrawn = null;
+let addSignalType = "ped"; // "ped" | "car"
 
 function clearTmp() {
   for (const ov of tmpOverlays) ov.setMap(null);
   tmpOverlays = [];
 }
 
+function getCenterPoint(map) {
+  const c = map.getCenter();
+  return { lat: c.getLat(), lng: c.getLng() };
+}
+
 export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
-  const banner = document.getElementById("drawBanner");
+  const crosshair = document.getElementById("crosshairPin");
+  const pickerCard = document.getElementById("pickerCard");
+  const stepBadge = document.getElementById("pkStepBadge");
   const msgEl = document.getElementById("drawMsg");
+  const subEl = document.getElementById("pkSub");
+  const typeRow = document.getElementById("pkTypeRow");
+  const skyBtn = document.getElementById("pkSkyBtn");
   const cancelBtn = document.getElementById("drawCancel");
+  const confirmBtn = document.getElementById("pkConfirmBtn");
+  const skipSecondBtn = document.getElementById("pkSkipSecond");
+
   const addModal = document.getElementById("addModal");
   const summaryEl = document.getElementById("drawnSummary");
   const nameInput = document.getElementById("newName");
-  const redInput = document.getElementById("newRed");
-  const greenInput = document.getElementById("newGreen");
   const cancelAddBtn = document.getElementById("cancelAdd");
+  const saveAddOnlyBtn = document.getElementById("saveAddOnly");
   const saveAddBtn = document.getElementById("saveAdd");
+
+  function syncSkyBtn() {
+    if (!skyBtn) return;
+    const isHybrid = store.mapType === "HYBRID";
+    skyBtn.textContent = isHybrid ? "🗺 일반지도로 보기" : "🛰 위성으로 보기";
+    skyBtn.classList.toggle("active", isHybrid);
+  }
+
+  function syncPickerUI() {
+    const isMove = store.drawMode === "move";
+    const isCar = !isMove && addSignalType === "car";
+    if (typeRow) typeRow.hidden = isMove || !!firstPt;
+
+    typeRow?.querySelectorAll("[data-pk-type]").forEach(b => {
+      b.classList.toggle("active", b.dataset.pkType === addSignalType);
+    });
+
+    if (isMove) {
+      if (!firstPt) {
+        stepBadge.textContent = "1 / 2단계";
+        msgEl.textContent = "횡단보도 한쪽 끝에 맞춰 주세요";
+        subEl.textContent = "지도를 움직여 노란 점을 횡단보도 시작 끝에 맞추고 누르세요";
+        confirmBtn.textContent = "여기부터 시작!";
+        skipSecondBtn.hidden = true;
+      } else {
+        stepBadge.textContent = "2 / 2단계";
+        msgEl.textContent = "길 건너편 끝으로 조금 움직여 주세요";
+        subEl.textContent = "반대쪽 끝에 맞추면 위치 이동이 완료돼요";
+        confirmBtn.textContent = "여기까지 이동 끝!";
+        skipSecondBtn.hidden = true;
+      }
+      return;
+    }
+
+    if (isCar) {
+      stepBadge.textContent = "위치 맞추기";
+      msgEl.textContent = "자동차 신호등 자리에 맞춰 주세요";
+      subEl.textContent = "지도를 움직여 노란 점을 교차로 가운데에 맞추고 누르세요";
+      confirmBtn.textContent = "여기에 자동차 신호 놓기";
+      skipSecondBtn.hidden = true;
+      return;
+    }
+
+    // Pedestrian crosswalk
+    if (!firstPt) {
+      stepBadge.textContent = "1 / 2단계";
+      msgEl.textContent = "횡단보도 한쪽 끝에 맞춰 주세요";
+      subEl.textContent = "위성사진을 켜면 흰 줄무늬가 더 잘 보여요!";
+      confirmBtn.textContent = "여기에 횡단보도 놓기";
+      skipSecondBtn.hidden = true;
+    } else {
+      stepBadge.textContent = "2 / 2단계";
+      msgEl.textContent = "건너편 끝으로 지도를 조금 움직여 주세요";
+      subEl.textContent = "어려우면 아래 [점 1개로 바로 끝내기]를 눌러도 돼요!";
+      confirmBtn.textContent = "건너편 끝 완성!";
+      skipSecondBtn.hidden = false;
+    }
+  }
 
   function stopDrawMode() {
     store.drawMode = null;
     store.moveTargetId = null;
-    drawPts = [];
+    firstPt = null;
     clearTmp();
-    banner.classList.remove("show");
+    crosshair?.classList.remove("show");
+    pickerCard?.classList.remove("show");
     store.emit("draw:changed", null);
   }
-
-  let addSignalType = "ped";
 
   function startDrawMode(kind, targetId = null) {
     if (onCloseSheet) onCloseSheet();
     store.drawMode = kind;
     store.moveTargetId = targetId;
     addSignalType = kind === "add" && store.signalMode === "car" ? "car" : "ped";
-    drawPts = [];
+    firstPt = null;
     clearTmp();
-    msgEl.textContent =
-      kind === "move"
-        ? "1) 옮길 횡단보도의 시작점(A)을 탭하세요"
-        : addSignalType === "car"
-          ? "차량 신호를 등록할 교차로 위치를 탭하세요"
-          : "1) 새 횡단보도의 시작점(A)을 탭하세요";
-    banner.classList.add("show");
+
+    const map = getMap();
+    if (map && map.getLevel() > 2) {
+      map.setLevel(2);
+    }
+
+    syncSkyBtn();
+    syncPickerUI();
+    crosshair?.classList.add("show");
+    pickerCard?.classList.add("show");
     store.emit("draw:changed", kind);
   }
 
-  function handleMapClick(latLng) {
-    if (!store.drawMode) return false;
-    const map = getMap();
-    if (!map) return false;
-
-    const pt = { lat: latLng.getLat(), lng: latLng.getLng() };
-    drawPts.push(pt);
-
+  function placeAnchorDot(map, pt) {
     const dotEl = document.createElement("div");
     dotEl.className = "draw-dot";
     const dotOv = new kakao.maps.CustomOverlay({
-      position: latLng,
+      position: new kakao.maps.LatLng(pt.lat, pt.lng),
       content: dotEl,
       xAnchor: 0.5,
       yAnchor: 0.5,
@@ -70,10 +136,34 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
     });
     dotOv.setMap(map);
     tmpOverlays.push(dotOv);
+  }
 
-    // 1-point registration for custom vehicle signals
-    if (store.drawMode === "add" && addSignalType === "car") {
-      pendingDrawn = {
+  function openNameModal(drawn) {
+    pendingDrawn = drawn;
+    const isCar = drawn.signalType === "car";
+    summaryEl.textContent = isCar
+      ? "🚗 자동차 신호 위치 선택 완료!"
+      : drawn.lengthNum
+        ? "🚶 횡단보도 선택 완료! (길이 약 " + drawn.lengthNum + "m)"
+        : "🚶 횡단보도 위치 선택 완료!";
+    nameInput.value = "";
+    nameInput.placeholder = isCar ? "예: 문래동사거리 직진" : "예: 우리 학교 앞, 평촌역 2번 출구";
+    addModal.classList.add("open");
+    setTimeout(() => nameInput.focus(), 80);
+  }
+
+  function commitCenterPoint(forceSinglePoint = false) {
+    if (!store.drawMode) return;
+    const map = getMap();
+    if (!map) return;
+
+    const pt = getCenterPoint(map);
+    const isMove = store.drawMode === "move";
+    const isCar = !isMove && addSignalType === "car";
+
+    if (isCar) {
+      placeAnchorDot(map, pt);
+      openNameModal({
         lat: pt.lat,
         lng: pt.lng,
         p1: null,
@@ -81,23 +171,41 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
         lengthNum: 0,
         angle: 0,
         signalType: "car",
-      };
-      summaryEl.textContent = "차량 신호 위치 지정 완료 (" + pt.lat.toFixed(5) + ", " + pt.lng.toFixed(5) + ")";
-      nameInput.placeholder = "교차로 이름 (예: 문래동사거리 직진)";
-      addModal.classList.add("open");
-      setTimeout(() => nameInput.focus(), 80);
-      return true;
+      });
+      return;
     }
 
-    if (drawPts.length === 1) {
-      msgEl.textContent = "2) 반대편 끝점(B)을 탭해 횡단보도를 완성하세요";
-      return true;
+    if (forceSinglePoint && firstPt) {
+      // Create a neat 12m horizontal default crosswalk centered at firstPt
+      const dLng = 6 / (111320 * Math.cos(firstPt.lat * Math.PI / 180));
+      openNameModal({
+        lat: firstPt.lat,
+        lng: firstPt.lng,
+        p1: { lat: firstPt.lat, lng: firstPt.lng - dLng },
+        p2: { lat: firstPt.lat, lng: firstPt.lng + dLng },
+        lengthNum: 12,
+        angle: 0,
+        signalType: "ped",
+      });
+      return;
     }
 
+    if (!firstPt) {
+      firstPt = pt;
+      placeAnchorDot(map, pt);
+      syncPickerUI();
+      showToast("시작점 표시 완료! 지도를 살짝 움직여 건너편 끝을 맞춰 주세요");
+      return;
+    }
+
+    // Second point confirmed
+    const p1 = firstPt;
+    const p2 = pt;
+    placeAnchorDot(map, p2);
     const line = new kakao.maps.Polyline({
       path: [
-        new kakao.maps.LatLng(drawPts[0].lat, drawPts[0].lng),
-        new kakao.maps.LatLng(drawPts[1].lat, drawPts[1].lng),
+        new kakao.maps.LatLng(p1.lat, p1.lng),
+        new kakao.maps.LatLng(p2.lat, p2.lng),
       ],
       strokeWeight: 7,
       strokeColor: "#fee500",
@@ -108,16 +216,15 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
     line.setMap(map);
     tmpOverlays.push(line);
 
-    if (store.drawMode === "move" && store.moveTargetId) {
+    if (isMove && store.moveTargetId) {
       const movedId = store.moveTargetId;
-      setCwGeometry(movedId, drawPts[0], drawPts[1]);
+      setCwGeometry(movedId, p1, p2);
       stopDrawMode();
-      showToast("횡단보도 위치와 방향을 새로 저장했어요");
-      if (onFinished) onFinished(movedId);
-      return true;
+      showToast("📍 신호등 위치를 옮겼어요!");
+      if (onFinished) onFinished(movedId, { openMeasure: false });
+      return;
     }
 
-    const p1 = drawPts[0], p2 = drawPts[1];
     const cLat = (p1.lat + p2.lat) / 2;
     const cLng = (p1.lng + p2.lng) / 2;
     const cosLatM = 111320 * Math.cos(cLat * Math.PI / 180);
@@ -125,7 +232,7 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
     const dy = -(p2.lat - p1.lat) * 111320;
     const len = Math.max(4, Math.hypot(dx, dy));
     const ang = ((Math.atan2(dy, dx) * 180) / Math.PI + 180) % 180;
-    pendingDrawn = {
+    openNameModal({
       lat: cLat,
       lng: cLng,
       p1,
@@ -133,36 +240,18 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
       lengthNum: Number(len.toFixed(1)),
       angle: Number(ang.toFixed(1)),
       signalType: "ped",
-    };
-    summaryEl.textContent = "보행 횡단보도 · 길이 " + pendingDrawn.lengthNum + "m";
-    nameInput.placeholder = "이름 (예: 평촌역 2번출구 앞)";
-    addModal.classList.add("open");
-    setTimeout(() => nameInput.focus(), 80);
-    return true;
+    });
   }
 
-  cancelBtn.addEventListener("click", () => {
-    stopDrawMode();
-    showToast("그리기를 취소했어요");
-  });
-
-  cancelAddBtn.addEventListener("click", () => {
-    pendingDrawn = null;
-    addModal.classList.remove("open");
-    stopDrawMode();
-  });
-
-  saveAddBtn.addEventListener("click", () => {
+  function savePending(openMeasureAfter) {
     if (!pendingDrawn) return;
     const g = pendingDrawn;
     const isCar = g.signalType === "car";
-    const name = nameInput.value.trim() || (isCar ? "직접 등록한 차량 신호" : "직접 추가한 횡단보도");
-    const nr = Number(redInput.value);
-    const ng = Number(greenInput.value);
+    const name = nameInput.value.trim() || (isCar ? "우리 동네 자동차 신호" : "우리 동네 횡단보도");
     const cw = {
       id: "custom_" + Date.now(),
       name,
-      dong: isCar ? "직접 등록 (차량)" : "직접 등록 (보행)",
+      dong: isCar ? "직접 등록 · 차량" : "직접 등록 · 보행",
       signalType: isCar ? "car" : "ped",
       hasSignal: true,
       isIntersection: true,
@@ -174,20 +263,65 @@ export function initDrawUI({ onCloseSheet, onFinished, showToast }) {
       lon: Number(g.lng.toFixed(6)),
       dist: 0,
       length: isCar ? "" : g.lengthNum.toFixed(1) + "m",
-      red: nr >= 10 && nr <= 300 ? nr : null,
-      green: ng >= 5 && ng <= 180 ? ng : null,
+      red: null,
+      green: null,
       custom: true,
     };
     addCustomCrosswalk(cw);
     pendingDrawn = null;
     nameInput.value = "";
-    redInput.value = "";
-    greenInput.value = "";
     addModal.classList.remove("open");
     stopDrawMode();
-    showToast(isCar ? "새 차량 신호를 등록했어요" : "새 횡단보도를 등록했어요");
-    if (onFinished) onFinished(cw.id);
+    showToast(openMeasureAfter ? "등록 완료! 이제 신호 시간을 재 볼까요?" : "🎉 새 신호등을 등록했어요!");
+    if (onFinished) onFinished(cw.id, { openMeasure: openMeasureAfter, signalType: cw.signalType });
+  }
+
+  // Event wiring
+  typeRow?.querySelectorAll("[data-pk-type]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      addSignalType = btn.dataset.pkType === "car" ? "car" : "ped";
+      syncPickerUI();
+    });
   });
+
+  skyBtn?.addEventListener("click", () => {
+    setMapType(store.mapType === "ROADMAP" ? "HYBRID" : "ROADMAP");
+    syncSkyBtn();
+  });
+
+  store.on("mapType:changed", syncSkyBtn);
+
+  confirmBtn?.addEventListener("click", () => commitCenterPoint(false));
+  skipSecondBtn?.addEventListener("click", () => commitCenterPoint(true));
+
+  cancelBtn?.addEventListener("click", () => {
+    stopDrawMode();
+    showToast("취소했어요");
+  });
+
+  cancelAddBtn?.addEventListener("click", () => {
+    pendingDrawn = null;
+    addModal.classList.remove("open");
+    stopDrawMode();
+  });
+
+  saveAddOnlyBtn?.addEventListener("click", () => savePending(false));
+  saveAddBtn?.addEventListener("click", () => savePending(true));
+
+  document.querySelectorAll("[data-qname]").forEach(chip => {
+    chip.addEventListener("click", () => {
+      nameInput.value = chip.dataset.qname || "";
+      nameInput.focus();
+    });
+  });
+
+  // Map click during draw mode simply centers the tapped spot under the crosshair for convenience
+  function handleMapClick(latLng) {
+    if (!store.drawMode) return false;
+    const map = getMap();
+    if (map) map.panTo(latLng);
+    return true;
+  }
 
   return { startDrawMode, stopDrawMode, handleMapClick };
 }

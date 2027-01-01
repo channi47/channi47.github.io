@@ -2,8 +2,6 @@ import {
   DIRS,
   PHASE_COLORS,
   REGIONS,
-  SEOUL_DAILY_QUOTA,
-  SEOUL_SHEET_POLL_MS,
   TOD_LABELS,
 } from "../config.js";
 import {
@@ -38,7 +36,6 @@ import {
 } from "../signal-engine.js";
 import { store } from "../state.js";
 import {
-  clearSignalAlert,
   evaluateSignalAlert,
   isAlertActiveFor,
   toggleSignalAlert,
@@ -95,6 +92,29 @@ function bigCarSvg(kind, dirKey) {
   );
 }
 
+function friendlyPhaseHeadline(phase, isPed, sec) {
+  if (phase === "green") {
+    if (sec != null && sec <= 5) return isPed ? "곧 빨강불! 조심하세요" : "곧 멈춰요! 조심하세요";
+    return isPed ? "지금 건너세요!" : "지금 출발해요!";
+  }
+  if (phase === "yellow") {
+    return "곧 바뀌어요! (노란불)";
+  }
+  if (phase === "red") {
+    return isPed ? "잠깐 기다려요" : "잠깐 멈춰요";
+  }
+  return "아직 시간이 없어요";
+}
+
+function friendlyCountdownSub(phase, sec) {
+  if (sec == null) return "";
+  const s = Math.max(0, Math.ceil(sec));
+  if (phase === "green") return "빨강불까지 " + s + "초 남았어요";
+  if (phase === "yellow") return "잠시 후 빨강불로 바뀌어요";
+  if (phase === "red") return "초록불까지 " + s + "초 남았어요";
+  return "";
+}
+
 export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
   const sheet = document.getElementById("signalSheet");
   const grabber = document.getElementById("sheetGrabber");
@@ -112,10 +132,12 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
   const cancelGroupBtn = document.getElementById("cancelGroup");
   const saveGroupBtn = document.getElementById("saveGroup");
 
-  let seoulPollTimer = null;
+  let viewMode = "main"; // "main" | "measure" | "fix"
+  let presetOpen = false;
+  let presetRed = 90;
+  let presetGreen = 30;
   let recState = { step: 0, firstPhase: null, t1: 0, t2: 0 };
   let recTicker = null;
-  let manageOpen = false;
   let resetArmed = false;
   let resetArmTimer = null;
   let lastRenderKey = "";
@@ -159,25 +181,44 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
       const cw = store.allCrosswalks.find(c => String(c.id) === String(sel.id));
       if (!cw) return null;
       const g = getCwGeometry(cw);
-      return { region: "anyang", id: cw.id, name: cw.name, lat: g.lat, lng: g.lng, item: cw };
+      return { region: "anyang", id: cw.id, manualId: cw.id, name: cw.name, lat: g.lat, lng: g.lng, item: cw, isApiRegion: false };
     }
     if (sel.region === "seoul") {
       const ix = store.seoulMap.find(x => String(x.id) === String(sel.id));
       if (!ix) return null;
-      return { region: "seoul", id: String(ix.id), name: ix.name || ("서울 교차로 " + ix.id), lat: ix.lat, lng: ix.lng, item: ix };
+      return {
+        region: "seoul",
+        id: String(ix.id),
+        manualId: "seoul_" + ix.id,
+        name: ix.name || ("서울 신호등 " + ix.id),
+        lat: ix.lat,
+        lng: ix.lng,
+        item: ix,
+        isApiRegion: true,
+      };
     }
     if (sel.region === "ulsan") {
       const ix = store.ulsanMap.find(x => String(x.crsrdId) === String(sel.id));
       if (!ix) return null;
-      return { region: "ulsan", id: String(ix.crsrdId), name: ix.crsrdNm || ("울산 교차로 " + ix.crsrdId), lat: ix.lat, lng: ix.lng, item: ix };
+      return {
+        region: "ulsan",
+        id: String(ix.crsrdId),
+        manualId: "ulsan_" + ix.crsrdId,
+        name: ix.crsrdNm || ("울산 신호등 " + ix.crsrdId),
+        lat: ix.lat,
+        lng: ix.lng,
+        item: ix,
+        isApiRegion: true,
+      };
     }
     return null;
   }
 
-  function open({ region, id, focusDirKey = null }) {
+  function open({ region, id, focusDirKey = null, startMeasure = false }) {
     stopRecorder();
     disarmReset();
-    manageOpen = false;
+    viewMode = startMeasure ? "measure" : "main";
+    presetOpen = false;
     lastRenderKey = "";
 
     const meta = resolveSelectedMeta({ region, id });
@@ -191,17 +232,13 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
       lng: meta.lng,
       focusDirKey: focusDirKey || null,
       focusSignalKey: null,
+      manualOverride: false,
     };
 
     sheet.classList.add("open");
     document.body.classList.add("sheet-open");
 
-    clearInterval(seoulPollTimer);
-    seoulPollTimer = null;
-
     if (region === "seoul") {
-      // Reuses shared Firebase/localStorage snapshot with 0 API calls if active;
-      // 0s transition auto-refresh in relay.js handles cycle learning automatically.
       fetchSeoulLive(id, { force: false });
     } else if (region === "ulsan" && !Object.keys(store.ulsanLive).length) {
       pollUlsanLive({ force: true });
@@ -212,10 +249,10 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
   }
 
   function close() {
-    clearInterval(seoulPollTimer);
-    seoulPollTimer = null;
     stopRecorder();
     disarmReset();
+    viewMode = "main";
+    presetOpen = false;
     store.selected = null;
     lastRenderKey = "";
     sheet.classList.remove("open");
@@ -223,7 +260,6 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
     if (onSelectionChanged) onSelectionChanged(null);
   }
 
-  // ===== Render Header =====
   function updateHeader(meta, badgesHtml, subText) {
     titleEl.textContent = meta.name;
     badgesEl.innerHTML = badgesHtml;
@@ -232,10 +268,346 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
     favBtn.classList.toggle("active", isFav);
     favBtn.textContent = isFav ? "★" : "☆";
     favBtn.setAttribute("aria-pressed", String(isFav));
-    refreshBtn.hidden = meta.region === "anyang";
+    refreshBtn.hidden = !meta.isApiRegion || viewMode !== "main";
   }
 
-  // ===== Render Intersection (Seoul / Ulsan) =====
+  // ===== KID-FRIENDLY 3-STEP SIGNAL MEASUREMENT WIZARD (works for ALL regions!) =====
+  function renderMeasureWizard(meta, now) {
+    const manualId = meta.manualId;
+    const existingCfg = loadCfg(manualId);
+    if (existingCfg.red >= 10) presetRed = existingCfg.red;
+    if (existingCfg.green >= 5) presetGreen = existingCfg.green;
+
+    const badges = '<span class="sh-badge live">⏱ 쉬운 시간 재기</span>';
+    updateHeader(meta, badges, "딱 2번만 누르면 모두가 이 신호등을 볼 수 있어요");
+
+    const recTimeStr =
+      recState.step === 1
+        ? ((now - recState.t1) / 1000).toFixed(1) + "초"
+        : recState.step === 2
+          ? ((now - recState.t2) / 1000).toFixed(1) + "초"
+          : "0.0초";
+
+    let bodyHtml = "";
+
+    if (recState.step === 0) {
+      const redPresets = [60, 80, 90, 120];
+      const greenPresets = [20, 25, 30, 35];
+      bodyHtml =
+        '<div class="wizard-card">' +
+          '<div class="wiz-top-row">' +
+            '<span class="wiz-step-pill active">1단계 · 시작</span>' +
+            '<button type="button" class="wiz-back-btn" id="wizBackBtn">← 돌아가기</button>' +
+          '</div>' +
+          '<div class="wiz-question">지금 눈앞의 신호등은<br>무슨 색인가요?</div>' +
+          '<div class="wiz-desc">지금 켜진 색을 눌러 주면 바로 시간을 재기 시작해요!</div>' +
+          '<div class="wiz-big-pair">' +
+            '<button type="button" class="wiz-color-btn red" id="recStartRed">' +
+              '<span class="wcb-lamp"></span>' +
+              '<span class="wcb-title">빨강불이에요</span>' +
+              '<span class="wcb-sub">지금 멈춰 있어요</span>' +
+            '</button>' +
+            '<button type="button" class="wiz-color-btn green" id="recStartGreen">' +
+              '<span class="wcb-lamp"></span>' +
+              '<span class="wcb-title">초록불이에요</span>' +
+              '<span class="wcb-sub">지금 건널 수 있어요</span>' +
+            '</button>' +
+          '</div>' +
+          '<button type="button" class="wiz-alt-link" id="wizTogglePreset">' +
+            (presetOpen ? '숫자로 입력 접기 ▴' : '기다리기 힘들어요 · 초를 직접 고르기 ▾') +
+          '</button>' +
+          (presetOpen
+            ? '<div class="wiz-preset-box">' +
+                '<div class="wp-group">' +
+                  '<div class="wp-label">🔴 빨강불 길이 (보통 80~120초)</div>' +
+                  '<div class="wp-chips">' +
+                    redPresets.map(v => '<button type="button" class="wp-chip' + (presetRed === v ? ' active' : '') + '" data-pred="' + v + '">' + v + '초</button>').join("") +
+                    '<input id="wizRedInput" class="wp-num" type="number" min="10" max="300" value="' + presetRed + '">' +
+                  '</div>' +
+                '</div>' +
+                '<div class="wp-group">' +
+                  '<div class="wp-label">🟢 초록불 길이 (보통 20~35초)</div>' +
+                  '<div class="wp-chips">' +
+                    greenPresets.map(v => '<button type="button" class="wp-chip' + (presetGreen === v ? ' active' : '') + '" data-pgreen="' + v + '">' + v + '초</button>').join("") +
+                    '<input id="wizGreenInput" class="wp-num" type="number" min="5" max="180" value="' + presetGreen + '">' +
+                  '</div>' +
+                '</div>' +
+                '<div class="wp-label" style="margin-top:2px;">지금 켜진 색을 누르면 바로 저장돼요!</div>' +
+                '<div class="mp-row">' +
+                  '<button type="button" class="qsync-btn red" id="wizSaveRed"><span class="qdot r"></span>지금 빨강 · 저장</button>' +
+                  '<button type="button" class="qsync-btn green" id="wizSaveGreen"><span class="qdot g"></span>지금 초록 · 저장</button>' +
+                '</div>' +
+              '</div>'
+            : '') +
+        '</div>';
+    } else if (recState.step === 1) {
+      const nextIsGreen = recState.firstPhase === "red";
+      bodyHtml =
+        '<div class="wizard-card running ' + recState.firstPhase + '">' +
+          '<div class="wiz-top-row">' +
+            '<span class="wiz-step-pill done">① 시작</span>' +
+            '<span class="wiz-step-pill active">② 색 바뀔 때 누르기</span>' +
+            '<span class="wiz-step-pill">③ 끝</span>' +
+          '</div>' +
+          '<div class="wiz-question">' + (nextIsGreen ? '초록불로 바뀌는 순간<br>아래 버튼을 눌러 주세요!' : '빨강불로 바뀌는 순간<br>아래 버튼을 눌러 주세요!') + '</div>' +
+          '<div class="wiz-stopwatch" id="recTimerVal">' + recTimeStr + '</div>' +
+          '<button type="button" class="wiz-action-big ' + (nextIsGreen ? 'green' : 'red') + '" id="recNextBtn">' +
+            (nextIsGreen ? '🟢 방금 초록불로 바뀌었어요!' : '🔴 방금 빨강불로 바뀌었어요!') +
+          '</button>' +
+          '<button type="button" class="wiz-alt-link" id="recCancelBtn">다시 처음부터 할래요</button>' +
+        '</div>';
+    } else {
+      const firstSec = Math.max(1, Math.round((recState.t2 - recState.t1) / 1000));
+      const finalIsRed = recState.firstPhase === "red";
+      bodyHtml =
+        '<div class="wizard-card running ' + (finalIsRed ? 'green' : 'red') + '">' +
+          '<div class="wiz-top-row">' +
+            '<span class="wiz-step-pill done">① ' + (finalIsRed ? '빨강 ' : '초록 ') + firstSec + '초</span>' +
+            '<span class="wiz-step-pill active">③ 마지막 한 번!</span>' +
+          '</div>' +
+          '<div class="wiz-question">거의 다 됐어요!<br>다시 ' + (finalIsRed ? '빨강불' : '초록불') + '이 되면 눌러 주세요</div>' +
+          '<div class="wiz-stopwatch" id="recTimerVal">' + recTimeStr + '</div>' +
+          '<button type="button" class="wiz-action-big ' + (finalIsRed ? 'red' : 'green') + '" id="recNextBtn">' +
+            (finalIsRed ? '🎉 다시 빨강불! 저장하고 공유하기' : '🎉 다시 초록불! 저장하고 공유하기') +
+          '</button>' +
+          '<button type="button" class="wiz-alt-link" id="recCancelBtn">취소하기</button>' +
+        '</div>';
+    }
+
+    bodyEl.innerHTML = bodyHtml;
+
+    bodyEl.querySelector("#wizBackBtn")?.addEventListener("click", () => {
+      stopRecorder();
+      viewMode = "main";
+      render(Date.now(), true);
+    });
+
+    const beginRec = (firstPhase) => {
+      if (navigator.vibrate) try { navigator.vibrate(25); } catch {}
+      recState = { step: 1, firstPhase, t1: Date.now(), t2: 0 };
+      clearInterval(recTicker);
+      recTicker = setInterval(() => {
+        const el = document.getElementById("recTimerVal");
+        if (!el || recState.step === 0) return;
+        const baseT = recState.step === 1 ? recState.t1 : recState.t2;
+        el.textContent = ((Date.now() - baseT) / 1000).toFixed(1) + "초";
+      }, 100);
+      render(Date.now(), true);
+    };
+
+    bodyEl.querySelector("#recStartRed")?.addEventListener("click", () => beginRec("red"));
+    bodyEl.querySelector("#recStartGreen")?.addEventListener("click", () => beginRec("green"));
+    bodyEl.querySelector("#recCancelBtn")?.addEventListener("click", () => {
+      stopRecorder();
+      render(Date.now(), true);
+    });
+
+    bodyEl.querySelector("#recNextBtn")?.addEventListener("click", () => {
+      const tNow = Date.now();
+      if (navigator.vibrate) try { navigator.vibrate(35); } catch {}
+      if (recState.step === 1) {
+        recState.t2 = tNow;
+        recState.step = 2;
+        render(tNow, true);
+      } else if (recState.step === 2) {
+        const d1 = Math.round((recState.t2 - recState.t1) / 1000);
+        const d2 = Math.round((tNow - recState.t2) / 1000);
+        const r = Math.max(10, Math.min(300, recState.firstPhase === "red" ? d1 : d2));
+        const g = Math.max(5, Math.min(180, recState.firstPhase === "green" ? d1 : d2));
+        saveCfg(manualId, r, g, true);
+        saveAnchor(manualId, recState.firstPhase);
+        if (meta.isApiRegion) store.selected.manualOverride = true;
+        stopRecorder();
+        viewMode = "main";
+        showToast("🎉 고마워요! 모두가 이 신호등(" + r + "초/" + g + "초)을 볼 수 있어요");
+        render(Date.now(), true);
+      }
+    });
+
+    bodyEl.querySelector("#wizTogglePreset")?.addEventListener("click", () => {
+      presetOpen = !presetOpen;
+      render(Date.now(), true);
+    });
+
+    bodyEl.querySelectorAll("[data-pred]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        presetRed = Number(btn.dataset.pred);
+        render(Date.now(), true);
+      });
+    });
+    bodyEl.querySelectorAll("[data-pgreen]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        presetGreen = Number(btn.dataset.pgreen);
+        render(Date.now(), true);
+      });
+    });
+
+    const savePreset = (phase) => {
+      const rEl = bodyEl.querySelector("#wizRedInput");
+      const gEl = bodyEl.querySelector("#wizGreenInput");
+      const r = Math.max(10, Math.min(300, Number(rEl?.value || presetRed)));
+      const g = Math.max(5, Math.min(180, Number(gEl?.value || presetGreen)));
+      if (Number.isNaN(r) || Number.isNaN(g)) return;
+      presetRed = r;
+      presetGreen = g;
+      saveCfg(manualId, r, g, true);
+      saveAnchor(manualId, phase);
+      if (meta.isApiRegion) store.selected.manualOverride = true;
+      presetOpen = false;
+      viewMode = "main";
+      showToast("🎉 저장 완료! 모두가 이 신호등을 바로 볼 수 있어요");
+      render(Date.now(), true);
+    };
+
+    bodyEl.querySelector("#wizSaveRed")?.addEventListener("click", () => savePreset("red"));
+    bodyEl.querySelector("#wizSaveGreen")?.addEventListener("click", () => savePreset("green"));
+  }
+
+  // ===== ERROR REPORT & SIMPLE FIX MENU (works for ALL regions!) =====
+  function renderFixMenu(meta, now) {
+    const manualId = meta.manualId;
+    const manualSt = getManualStateForCw({ id: manualId }, now);
+    const hasManual = !!(manualSt.anchor || manualSt.hasCycle);
+    const members = !meta.isApiRegion ? getGroupMembers(meta.id) : [];
+    const todRecs = loadTodForId(manualId);
+    const curSlot = getTodSlot(now);
+
+    updateHeader(meta, '<span class="sh-badge warn">🛠 오류 · 수정</span>', "어떤 부분을 고칠까요?");
+
+    const todHtml = ["morning", "day", "evening", "night"].map(slot => {
+      const rec = todRecs[slot];
+      const ok = rec && rec.red >= 10 && rec.green >= 5;
+      return (
+        '<div class="tod-pill' + (slot === curSlot ? " current" : "") + (ok ? " saved" : "") + '">' +
+          '<span class="tp-name">' + TOD_LABELS[slot] + '</span>' +
+          '<span class="tp-val">' + (ok ? rec.red + "/" + rec.green + "초" : "—") + '</span>' +
+        '</div>'
+      );
+    }).join("");
+
+    bodyEl.innerHTML =
+      '<div class="fix-menu">' +
+        '<div class="wiz-top-row" style="margin-bottom:2px;">' +
+          '<span style="font-size:12.5px;font-weight:800;color:var(--text-sub);">원하는 항목을 눌러 주세요</span>' +
+          '<button type="button" class="wiz-back-btn" id="fixBackBtn">← 돌아가기</button>' +
+        '</div>' +
+
+        '<button type="button" class="fix-card-btn primary" id="fixMeasureBtn">' +
+          '<span class="fc-icon">⏱</span>' +
+          '<span class="fc-copy">' +
+            '<span class="fc-title">신호 시간 직접 재서 고치기</span>' +
+            '<span class="fc-desc">버튼 2번만 누르면 정확한 시간으로 바로 바뀌어요</span>' +
+          '</span>' +
+          '<span class="fc-arrow">›</span>' +
+        '</button>' +
+
+        (meta.isApiRegion
+          ? '<button type="button" class="fix-card-btn" id="fixRefreshApiBtn">' +
+              '<span class="fc-icon">🔄</span>' +
+              '<span class="fc-copy">' +
+                '<span class="fc-title">' + (store.selected.manualOverride ? '공공 실시간 신호로 되돌리기' : '실시간 정보 다시 받아오기') + '</span>' +
+                '<span class="fc-desc">서버에서 최신 신호등 정보를 새로 불러와요</span>' +
+              '</span>' +
+              '<span class="fc-arrow">›</span>' +
+            '</button>'
+          : '') +
+
+        (!meta.isApiRegion
+          ? '<button type="button" class="fix-card-btn" id="fixMoveBtn">' +
+              '<span class="fc-icon">📍</span>' +
+              '<span class="fc-copy">' +
+                '<span class="fc-title">신호등 위치 옮기기</span>' +
+                '<span class="fc-desc">위치가 어긋났다면 가운데 조준선으로 쉽게 옮겨요</span>' +
+              '</span>' +
+              '<span class="fc-arrow">›</span>' +
+            '</button>' +
+            '<button type="button" class="fix-card-btn" id="fixGroupBtn">' +
+              '<span class="fc-icon">🔗</span>' +
+              '<span class="fc-copy">' +
+                '<span class="fc-title">같이 바뀌는 신호등 묶기' + (members.length > 1 ? ' (' + members.length + '곳 연결됨)' : '') + '</span>' +
+                '<span class="fc-desc">옆 횡단보도와 동시에 초록불이 켜지면 하나로 묶어요</span>' +
+              '</span>' +
+              '<span class="fc-arrow">›</span>' +
+            '</button>'
+          : '') +
+
+        (hasManual
+          ? '<div class="mp-block" style="padding:10px;">' +
+              '<div class="mp-title"><span>시간대별 저장된 주기</span><span class="mp-sub">출근·낮·퇴근·심야 자동 구분</span></div>' +
+              '<div class="tod-grid">' + todHtml + '</div>' +
+            '</div>'
+          : '') +
+
+        '<div class="mp-row" style="margin-top:2px;">' +
+          '<button type="button" class="mp-action-btn' + (resetArmed ? " armed" : "") + '" id="fixResetBtn"' + (!hasManual ? ' disabled' : '') + '>' +
+            (resetArmed ? '한 번 더 누르면 초기화!' : '🗑 측정 시간 지우기') +
+          '</button>' +
+          (!meta.isApiRegion
+            ? '<button type="button" class="mp-action-btn danger" id="fixHideBtn">🙈 없는 신호등 숨기기</button>'
+            : '') +
+        '</div>' +
+      '</div>';
+
+    bodyEl.querySelector("#fixBackBtn")?.addEventListener("click", () => {
+      disarmReset();
+      viewMode = "main";
+      render(Date.now(), true);
+    });
+
+    bodyEl.querySelector("#fixMeasureBtn")?.addEventListener("click", () => {
+      disarmReset();
+      viewMode = "measure";
+      render(Date.now(), true);
+    });
+
+    bodyEl.querySelector("#fixRefreshApiBtn")?.addEventListener("click", () => {
+      store.selected.manualOverride = false;
+      viewMode = "main";
+      if (meta.region === "seoul") {
+        showToast("최신 실시간 신호를 새로 받아오는 중…");
+        fetchSeoulLive(meta.id, { force: true });
+      } else if (meta.region === "ulsan") {
+        showToast("최신 실시간 신호를 새로 받아오는 중…");
+        pollUlsanLive({ force: true });
+      }
+      render(Date.now(), true);
+    });
+
+    bodyEl.querySelector("#fixMoveBtn")?.addEventListener("click", () => {
+      if (onStartMove) onStartMove(meta.id);
+    });
+
+    bodyEl.querySelector("#fixGroupBtn")?.addEventListener("click", () => openGroupModal(meta.item));
+
+    bodyEl.querySelector("#fixResetBtn")?.addEventListener("click", () => {
+      if (!resetArmed) {
+        resetArmed = true;
+        clearTimeout(resetArmTimer);
+        resetArmTimer = setTimeout(() => {
+          resetArmed = false;
+          render(Date.now(), true);
+        }, 3200);
+        render(Date.now(), true);
+        return;
+      }
+      disarmReset();
+      const cnt = resetSignal(manualId);
+      store.selected.manualOverride = false;
+      viewMode = "main";
+      showToast(cnt > 1 ? "묶인 " + cnt + "곳의 시간을 초기화했어요" : "측정 시간을 초기화했어요");
+      render(Date.now(), true);
+    });
+
+    bodyEl.querySelector("#fixHideBtn")?.addEventListener("click", () => {
+      const h = loadHiddenSet();
+      h.add(meta.id);
+      saveHiddenSet(h);
+      close();
+      showToast("지도에서 숨겼어요 (하단 [숨긴 것 복원]으로 되돌릴 수 있어요)");
+    });
+  }
+
+  // ===== INTERSECTION MAIN VIEW (Seoul / Ulsan) =====
   function renderIntersectionSheet(meta, now, forceDom) {
     const isSeoul = meta.region === "seoul";
     const extracted = isSeoul
@@ -248,16 +620,37 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
           now
         );
 
+    const manualSt = getManualStateForCw({ id: meta.manualId }, now);
+    const useManual = store.selected.manualOverride || (!extracted.hasData && !!manualSt.anchor);
+    if (useManual) {
+      renderManualSheet(
+        {
+          ...meta,
+          item: {
+            id: meta.manualId,
+            name: meta.name,
+            dong: REGIONS[meta.region].fullName + " · 직접 측정",
+            isIntersection: true,
+            signalType: store.signalMode,
+            custom: true,
+          },
+        },
+        now,
+        forceDom
+      );
+      return;
+    }
+
     const hasPed = extracted.signals.some(s => s.isPed);
     const hasCar = extracted.signals.some(s => !s.isPed);
     const rg = REGIONS[meta.region];
 
     const trustBadge =
       extracted.source === "live"
-        ? '<span class="sh-badge live">실시간 API</span>'
+        ? '<span class="sh-badge live">실시간</span>'
         : extracted.source === "learned"
-          ? '<span class="sh-badge learned">학습 예측 · API 0회</span>'
-          : '<span class="sh-badge muted">조회 중</span>';
+          ? '<span class="sh-badge learned">자동 예상</span>'
+          : '<span class="sh-badge muted">확인 중</span>';
 
     const typeBadge =
       hasPed && hasCar
@@ -268,11 +661,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
 
     const subText =
       rg.fullName +
-      (extracted.source === "live" && extracted.updatedAt
-        ? " · " + fmtCalTime(extracted.updatedAt, now) + " 기준"
-        : extracted.source === "learned" && extracted.updatedAt
-          ? " · " + fmtCalTime(extracted.updatedAt, now) + " 보정본"
-          : " · " + rg.sourceLabel);
+      (extracted.updatedAt ? " · " + fmtCalTime(extracted.updatedAt, now) + " 확인됨" : "");
 
     updateHeader(meta, typeBadge + trustBadge, subText);
 
@@ -299,13 +688,13 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
       }
     }
 
-    // Evaluate green-light alert if active for this intersection
     if (store.alertTarget && store.alertTarget.region === meta.region && store.alertTarget.id === meta.id) {
       const targetSig = extracted.signals.find(s => s.key === store.alertTarget.dirKey) || focused;
       if (targetSig) evaluateSignalAlert(targetSig.phase, targetSig.sec, showToast);
     }
 
     const domKey = [
+      "ix",
       meta.region,
       meta.id,
       extracted.source,
@@ -313,63 +702,33 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
       extracted.signals.map(s => s.key + s.phase + (s.sec ?? "")).join(","),
       store.alertTarget ? store.alertTarget.id + store.alertTarget.dirKey : "",
       store.gps.active ? Math.round(store.gps.lat * 10000) + ":" + Math.round(store.gps.lng * 10000) : "nogps",
-      store.seoulQuota.count,
     ].join("|");
 
     if (!forceDom && domKey === lastRenderKey) return;
     lastRenderKey = domKey;
 
     if (!extracted.hasData) {
-      const manualKey = meta.region + "_" + meta.id;
-      const manualSt = getManualStateForCw({ id: manualKey }, now);
-      if (manualSt.anchor || store.selected.manualOverride) {
-        // Render full community manual LED + quick sync + 3-step stopwatch right inside this sheet!
-        renderAnyangSheet(
-          {
-            region: meta.region,
-            id: manualKey,
-            name: meta.name,
-            lat: meta.lat,
-            lng: meta.lng,
-            item: {
-              id: manualKey,
-              name: meta.name,
-              dong: rg.fullName + " (직접 보정)",
-              isIntersection: true,
-              signalType: store.signalMode,
-              custom: true,
-              isFallback: true,
-            },
-          },
-          now,
-          forceDom
-        );
-        return;
-      }
-
       const noLiveItem = isSeoul && store.seoulLive[meta.id] && store.seoulLive[meta.id].item === null;
-      bodyEl.innerHTML =
-        '<div class="sh-empty">' +
-          (noLiveItem
-            ? '<div>이 교차로는 공공 실시간 API가 제공되지 않아요.<br>직접 신호를 측정해 모든 기기와 공유할 수 있어요.</div>' +
-              '<button type="button" class="btn primary" id="shManualFallbackBtn" style="margin-top:6px;max-width:240px;">⚙ 직접 측정해서 공유하기</button>'
-            : '<div class="sh-spinner"></div><div>실시간 신호 정보를 불러오는 중…</div>') +
-        '</div>';
-      bodyEl.querySelector("#shManualFallbackBtn")?.addEventListener("click", () => {
-        store.selected.manualOverride = true;
-        manageOpen = true;
+      bodyEl.innerHTML = noLiveItem
+        ? '<div class="empty-cta-card">' +
+            '<div class="ecc-emoji">🚦</div>' +
+            '<div class="ecc-title">아직 실시간 정보가 없는 신호등이에요</div>' +
+            '<div class="ecc-desc">신호 색이 바뀔 때 버튼 2번만 누르면<br>지금부터 모두가 남은 시간을 볼 수 있어요!</div>' +
+            '<button type="button" class="btn primary ecc-btn" id="shStartMeasureBtn">⏱ 10초 만에 직접 재서 공유하기</button>' +
+          '</div>'
+        : '<div class="sh-empty"><div class="sh-spinner"></div><div>신호등 시간을 불러오고 있어요…</div></div>';
+
+      bodyEl.querySelector("#shStartMeasureBtn")?.addEventListener("click", () => {
+        viewMode = "measure";
         render(Date.now(), true);
       });
       return;
     }
 
-    // 1) Focused LED Hero Card
     let heroHtml = "";
     if (focused) {
-      const pc = PHASE_COLORS[focused.phase] || PHASE_COLORS.unset;
       const soon = focused.sec != null && focused.sec <= 5;
       const alertOn = isAlertActiveFor(meta.region, meta.id, focused.key);
-      const totalCycle = focused.greenSec && focused.redSec ? focused.greenSec + focused.redSec : null;
       const curPhaseLen =
         focused.phase === "green"
           ? focused.greenSec
@@ -398,10 +757,11 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
         ? (focused.phase === "green" ? PED_SVG_GREEN : PED_SVG_RED)
         : bigCarSvg(focused.kind, focused.dirKey);
 
-      const phaseText = focused.isPed ? pc.labelPed : pc.labelCar;
-      const cycleNote = totalCycle
-        ? "초록 " + focused.greenSec + "초 · 빨강 " + focused.redSec + "초"
-        : (focused.source === "live" ? "실시간 수신 중" : "학습 예측");
+      const headline = friendlyPhaseHeadline(focused.phase, focused.isPed, focused.sec);
+      const subMsg =
+        focused.sec != null
+          ? friendlyCountdownSub(focused.phase, focused.sec)
+          : "남은 시간 정보가 제공되지 않아요";
 
       heroHtml =
         '<div class="led-hero ' + focused.phase + (soon ? " soon" : "") + '">' +
@@ -414,9 +774,9 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
           '<div class="led-main-row">' +
             '<div class="led-lamp-box">' + iconSvg + '</div>' +
             '<div class="led-readout">' +
-              '<div class="led-phase-label">' + escapeHtml(phaseText) + '</div>' +
-              '<div class="led-digits">' + (focused.sec != null ? fmtSec(focused.sec) : "미제공") + '</div>' +
-              '<div class="led-sub">' + escapeHtml(cycleNote) + '</div>' +
+              '<div class="led-phase-label">' + escapeHtml(headline) + '</div>' +
+              '<div class="led-digits">' + (focused.sec != null ? fmtSec(focused.sec) : "—") + '</div>' +
+              '<div class="led-sub">' + escapeHtml(subMsg) + '</div>' +
             '</div>' +
           '</div>' +
           '<div class="led-bar"><div class="led-bar-fill" style="width:' + pct + '%;"></div></div>' +
@@ -424,7 +784,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
         '</div>';
     }
 
-    // 2) 3x3 Intersection Compass Diagram
+    // 3x3 Intersection Compass Diagram
     const byDir = new Map();
     for (const s of extracted.signals) {
       if (!byDir.has(s.dirKey)) byDir.set(s.dirKey, []);
@@ -434,26 +794,19 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
     const cells = Array.from({ length: 9 }, () => null);
     for (const d of DIRS) {
       const list = byDir.get(d.k);
-      if (list && list.length) {
-        cells[d.row * 3 + d.col] = { dir: d, list };
-      }
+      if (list && list.length) cells[d.row * 3 + d.col] = { dir: d, list };
     }
 
     const gridHtml =
       '<div class="compass-section">' +
         '<div class="section-label-row">' +
-          '<span>교차로 방향별 신호 (탭하여 크게 보기)</span>' +
-          '<span class="compass-north">N ↑</span>' +
+          '<span>내가 건널 방향을 눌러 크게 보세요</span>' +
+          '<span class="compass-north">북쪽 ↑</span>' +
         '</div>' +
         '<div class="compass-grid">' +
           cells.map((cell, idx) => {
             if (idx === 4) {
-              return (
-                '<div class="compass-center">' +
-                  '<div class="cc-cross"></div>' +
-                  '<span class="cc-text">교차로</span>' +
-                '</div>'
-              );
+              return '<div class="compass-center"><div class="cc-cross"></div><span class="cc-text">사거리</span></div>';
             }
             if (!cell) return '<div class="compass-cell empty"></div>';
             return (
@@ -472,7 +825,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
                     return (
                       '<button type="button" class="cc-sig-btn ' + s.phase + (isFocused ? " focused" : "") + '" data-sigkey="' + s.key + '">' +
                         '<span class="cc-kind">' + kindTag + '</span>' +
-                        '<span class="cc-sec">' + (s.sec != null ? s.sec + "s" : "·") + '</span>' +
+                        '<span class="cc-sec">' + (s.sec != null ? s.sec + "초" : "·") + '</span>' +
                       '</button>'
                     );
                   }).join("") +
@@ -483,87 +836,85 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
         '</div>' +
       '</div>';
 
-    // 3) Footer bar (quota + refresh info)
-    const footerHtml =
-      '<div class="sh-footer-note">' +
-        (isSeoul
-          ? '<span>오늘 서울 조회 ' + store.seoulQuota.count + '/' + SEOUL_DAILY_QUOTA + ' · 4시간 학습 재사용</span>'
-          : '<span>울산 20초 자동 갱신 · 황색/더미 자동 보정</span>') +
-      '</div>';
+    const fixRowHtml =
+      '<button type="button" class="fix-entry-btn" id="shOpenFixBtn">🛠 신호가 실제와 달라요 · 직접 수정하기</button>';
 
-    bodyEl.innerHTML = heroHtml + gridHtml + footerHtml;
+    bodyEl.innerHTML = heroHtml + gridHtml + fixRowHtml;
 
-    // Bind events
-    const alertBtn = bodyEl.querySelector("#shAlertBtn");
-    if (alertBtn && focused) {
-      alertBtn.addEventListener("click", () => {
-        toggleSignalAlert(
-          {
-            region: meta.region,
-            id: meta.id,
-            dirKey: focused.key,
-            name: meta.name + " " + focused.dir.short + " " + focused.label,
-            currentPhase: focused.phase,
-          },
-          showToast
-        );
-        render(Date.now(), true);
-      });
-    }
+    bodyEl.querySelector("#shAlertBtn")?.addEventListener("click", () => {
+      if (!focused) return;
+      toggleSignalAlert(
+        {
+          region: meta.region,
+          id: meta.id,
+          dirKey: focused.key,
+          name: meta.name + " " + focused.dir.short + " " + focused.label,
+          currentPhase: focused.phase,
+        },
+        showToast
+      );
+      render(Date.now(), true);
+    });
 
     bodyEl.querySelectorAll("[data-sigkey]").forEach(btn => {
       btn.addEventListener("click", () => {
-        const key = btn.dataset.sigkey;
-        const sig = extracted.signals.find(s => s.key === key);
+        const sig = extracted.signals.find(s => s.key === btn.dataset.sigkey);
         if (!sig) return;
         store.selected.focusSignalKey = sig.key;
         store.selected.focusDirKey = sig.dirKey;
         render(Date.now(), true);
       });
     });
+
+    bodyEl.querySelector("#shOpenFixBtn")?.addEventListener("click", () => {
+      viewMode = "fix";
+      render(Date.now(), true);
+    });
   }
 
-  // ===== Render Anyang / Community Crosswalk =====
-  function renderAnyangSheet(meta, now, forceDom) {
+  // ===== MANUAL / COMMUNITY SIGNAL MAIN VIEW (Anyang, Custom, or Manual Override) =====
+  function renderManualSheet(meta, now, forceDom) {
     const cw = meta.item;
-    const st = getManualStateForCw(cw, now);
+    const manualId = meta.manualId;
+    const st = getManualStateForCw({ id: manualId }, now);
     const isSet = !!st.anchor;
     const hasTimer = !!(st.anchor && st.hasCycle && st.remaining != null);
     const phase = isSet ? st.phase : "unset";
     const soon = hasTimer && st.remaining <= 5;
-    const members = getGroupMembers(cw.id);
-    const todRecs = loadTodForId(cw.id);
-    const curSlot = getTodSlot(now);
+    const isPed = cw.signalType !== "car";
+    const members = !meta.isApiRegion ? getGroupMembers(cw.id) : [];
 
     const trustBadge = hasTimer
       ? (st.slotMatch
-          ? '<span class="sh-badge live">' + (st.cfg.measured ? "사용자 실측" : "보정됨") + '</span>'
-          : '<span class="sh-badge warn">시간대 경과</span>')
+          ? '<span class="sh-badge live">직접 측정</span>'
+          : '<span class="sh-badge warn">다시 맞추기 추천</span>')
       : isSet
-        ? '<span class="sh-badge warn">색만 기록</span>'
-        : '<span class="sh-badge muted">미측정</span>';
+        ? '<span class="sh-badge warn">색만 기록됨</span>'
+        : '<span class="sh-badge muted">시간 없음</span>';
 
-    const kindLabel = cw.signalSource === "osm" ? "신호등" : (cw.isIntersection !== false ? "교차로" : "단일로");
-    const kindBadge = '<span class="sh-badge ped">보행 · ' + kindLabel + '</span>';
-    const subText = (cw.dong || "안양 평촌") + (cw.length ? " · 길이 " + cw.length : "") + (members.length > 1 ? " · " + members.length + "곳 묶임" : "");
+    const kindBadge = isPed
+      ? '<span class="sh-badge ped">보행 횡단보도</span>'
+      : '<span class="sh-badge car">자동차 신호</span>';
+
+    const subText =
+      (cw.dong || "안양 평촌") +
+      (cw.length ? " · 길이 " + cw.length : "") +
+      (members.length > 1 ? " · " + members.length + "곳 연동" : "");
+
     updateHeader(meta, kindBadge + trustBadge, subText);
 
-    // Evaluate green-light alert
-    if (store.alertTarget && store.alertTarget.region === "anyang" && store.alertTarget.id === String(cw.id)) {
+    if (store.alertTarget && store.alertTarget.region === meta.region && store.alertTarget.id === String(meta.id)) {
       evaluateSignalAlert(phase, st.remaining, showToast);
     }
 
     const domKey = [
-      "anyang",
-      cw.id,
+      "manual",
+      manualId,
       phase,
       hasTimer ? fmtMMSS(st.remaining) : "",
       st.cfg.red ?? "",
       st.cfg.green ?? "",
       st.anchor?.ts ?? "",
-      manageOpen ? 1 : 0,
-      recState.step,
-      resetArmed ? 1 : 0,
       members.length,
       store.alertTarget ? store.alertTarget.id : "",
       store.gps.active ? Math.round(store.gps.lat * 10000) + ":" + Math.round(store.gps.lng * 10000) : "nogps",
@@ -572,21 +923,20 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
     if (!forceDom && domKey === lastRenderKey) return;
     lastRenderKey = domKey;
 
-    const alertOn = isAlertActiveFor("anyang", cw.id, "");
+    const alertOn = isAlertActiveFor(meta.region, meta.id, "");
     const pct = hasTimer ? Math.max(0, Math.min(100, (st.remaining / st.duration) * 100)) : (isSet ? 100 : 0);
 
-    let subNote = "아래 버튼으로 지금 신호 색을 바로 맞출 수 있어요";
+    let subNote = "아래 버튼을 눌러 지금 불 색을 맞춰 보세요";
     if (hasTimer) {
-      const calStr = fmtCalTime(st.anchor.ts, now);
       subNote = st.slotMatch
-        ? calStr + " 맞춤 · 빨강 " + st.cfg.red + "초 / 초록 " + st.cfg.green + "초"
-        : calStr + " 맞춤(" + (TOD_LABELS[st.anchorSlot] || "") + ") · 현재 시간대와 달라 재보정 권장";
+        ? friendlyCountdownSub(phase, st.remaining) + " (빨강 " + st.cfg.red + "초 / 초록 " + st.cfg.green + "초)"
+        : "시간대가 바뀌었어요 · 지금 색 버튼을 한 번 눌러 맞춰 주세요!";
     } else if (isSet) {
-      subNote = "주기 미설정 · 아래 [주기 측정·관리]에서 초를 재 주세요";
+      subNote = "몇 초 동안 켜지는지 아직 몰라요 · 아래에서 2번 눌러 재 주세요!";
     }
 
     let walkHtml = "";
-    if (hasTimer && store.gps.active && store.gps.lat != null) {
+    if (hasTimer && isPed && store.gps.active && store.gps.lat != null) {
       const d = distMeters(store.gps.lat, store.gps.lng, meta.lat, meta.lng);
       const advice = computeWalkAdvice(d, phase, st.remaining);
       if (advice) {
@@ -598,10 +948,14 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
       }
     }
 
+    const iconSvg = isPed
+      ? (phase === "green" ? PED_SVG_GREEN : PED_SVG_RED)
+      : bigCarSvg("st", "st");
+
     const heroHtml =
       '<div class="led-hero ' + phase + (soon ? " soon" : "") + '">' +
         '<div class="led-hero-top">' +
-          '<span class="led-dir-chip">보행자 횡단보도</span>' +
+          '<span class="led-dir-chip">' + (isPed ? "보행자 횡단보도" : "자동차 신호등") + '</span>' +
           (hasTimer
             ? '<button type="button" class="alert-toggle-btn' + (alertOn ? " active" : "") + '" id="shAlertBtn">' +
                 (alertOn ? "🔔 알림 켜짐" : "🔔 초록불 알림") +
@@ -609,9 +963,9 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
             : '') +
         '</div>' +
         '<div class="led-main-row">' +
-          '<div class="led-lamp-box">' + (phase === "green" ? PED_SVG_GREEN : PED_SVG_RED) + '</div>' +
+          '<div class="led-lamp-box">' + iconSvg + '</div>' +
           '<div class="led-readout">' +
-            '<div class="led-phase-label">' + (phase === "green" ? "지금 초록불" : phase === "red" ? "지금 빨강불" : "아직 측정 전") + '</div>' +
+            '<div class="led-phase-label">' + escapeHtml(friendlyPhaseHeadline(phase, isPed, st.remaining)) + '</div>' +
             '<div class="led-digits">' + (hasTimer ? fmtMMSS(st.remaining) : "--:--") + '</div>' +
             '<div class="led-sub' + (hasTimer && !st.slotMatch ? " warn" : "") + '">' + escapeHtml(subNote) + '</div>' +
           '</div>' +
@@ -620,250 +974,53 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
         walkHtml +
       '</div>';
 
-    // Quick One-Tap Sync directly in bottom sheet!
-    const quickSyncHtml =
-      '<div class="quick-sync-row">' +
-        '<button type="button" class="qsync-btn green" id="shSyncGreen"><span class="qdot g"></span>지금 초록</button>' +
-        '<button type="button" class="qsync-btn red" id="shSyncRed"><span class="qdot r"></span>지금 빨강</button>' +
-        '<button type="button" class="qsync-btn manage' + (manageOpen ? " open" : "") + '" id="shToggleManage">' +
-          (manageOpen ? "접기 ▴" : "측정·관리 ▾") +
-        '</button>' +
-      '</div>';
-
-    let manageHtml = "";
-    if (manageOpen) {
-      const todHtml = ["morning", "day", "evening", "night"].map(slot => {
-        const rec = todRecs[slot];
-        const ok = rec && rec.red >= 10 && rec.green >= 5;
-        return (
-          '<div class="tod-pill' + (slot === curSlot ? " current" : "") + (ok ? " saved" : "") + '">' +
-            '<span class="tp-name">' + TOD_LABELS[slot] + '</span>' +
-            '<span class="tp-val">' + (ok ? rec.red + "/" + rec.green + "s" : "—") + '</span>' +
-          '</div>'
-        );
-      }).join("");
-
-      const recTimeStr =
-        recState.step === 1
-          ? ((now - recState.t1) / 1000).toFixed(1) + "s"
-          : recState.step === 2
-            ? ((now - recState.t2) / 1000).toFixed(1) + "s"
-            : "0.0s";
-
-      let recStepText = "지금 보이는 신호 색을 눌러 측정을 시작하세요";
-      let recNextLabel = "다음 색 바뀜";
-      let recNextCls = "green";
-      if (recState.step === 1) {
-        recStepText = recState.firstPhase === "red" ? "초록불로 바뀌는 순간 눌러 주세요" : "빨강불로 바뀌는 순간 눌러 주세요";
-        recNextLabel = recState.firstPhase === "red" ? "초록불로 바뀜" : "빨강불로 바뀜";
-        recNextCls = recState.firstPhase === "red" ? "green" : "red";
-      } else if (recState.step === 2) {
-        const firstSec = Math.max(1, Math.round((recState.t2 - recState.t1) / 1000));
-        recStepText =
-          (recState.firstPhase === "red" ? "빨강 " : "초록 ") +
-          firstSec +
-          "초 기록됨 · 다시 " +
-          (recState.firstPhase === "red" ? "빨강불이면 완료!" : "초록불이면 완료!");
-        recNextLabel = recState.firstPhase === "red" ? "다시 빨강불 · 저장" : "다시 초록불 · 저장";
-        recNextCls = recState.firstPhase === "red" ? "red" : "green";
-      }
-
-      manageHtml =
-        '<div class="manage-panel">' +
-          '<div class="mp-block">' +
-            '<div class="mp-title"><span>3스텝 신호 주기 측정 (스톱워치)</span><span class="mp-sub">모든 기기 자동 공유</span></div>' +
-            '<div class="rec-steps">' +
-              '<span class="' + (recState.step === 0 ? "on" : "done") + '">① 시작</span>' +
-              '<span class="' + (recState.step === 1 ? "on" : recState.step > 1 ? "done" : "") + '">② 전환</span>' +
-              '<span class="' + (recState.step === 2 ? "on" : "") + '">③ 저장</span>' +
-            '</div>' +
-            '<div class="rec-display">' +
-              '<div class="rec-hint">' + escapeHtml(recStepText) + '</div>' +
-              '<div class="rec-timer" id="recTimerVal">' + recTimeStr + '</div>' +
-            '</div>' +
-            (recState.step === 0
-              ? '<div class="mp-row">' +
-                  '<button type="button" class="qsync-btn red" id="recStartRed"><span class="qdot r"></span>빨강 시작</button>' +
-                  '<button type="button" class="qsync-btn green" id="recStartGreen"><span class="qdot g"></span>초록 시작</button>' +
-                '</div>'
-              : '<div class="mp-row">' +
-                  '<button type="button" class="qsync-btn ' + recNextCls + '" id="recNextBtn">' + escapeHtml(recNextLabel) + '</button>' +
-                  '<button type="button" class="mp-btn-sm" id="recCancelBtn">취소</button>' +
-                '</div>') +
+    // When unmeasured (no cycle yet): show ONE clear giant CTA to launch the kid-friendly wizard!
+    // When measured: show quick color-sync buttons + easy Fix/Error button!
+    const actionsHtml = !hasTimer
+      ? '<button type="button" class="btn primary ecc-btn" id="shStartMeasureBtn">⏱ 버튼 2번으로 시간 재서 공유하기</button>' +
+        '<button type="button" class="fix-entry-btn" id="shOpenFixBtn">🛠 위치 옮기기 · 묶기 · 숨기기</button>'
+      : '<div class="quick-sync-box">' +
+          '<div class="qsb-label">실제 신호등과 색이 다르면 한 번 눌러 맞춰 주세요</div>' +
+          '<div class="quick-sync-row">' +
+            '<button type="button" class="qsync-btn green" id="shSyncGreen"><span class="qdot g"></span>지금 초록불!</button>' +
+            '<button type="button" class="qsync-btn red" id="shSyncRed"><span class="qdot r"></span>지금 빨강불!</button>' +
           '</div>' +
+        '</div>' +
+        '<button type="button" class="fix-entry-btn" id="shOpenFixBtn">🛠 시간 다시 재기 · 오류 수정</button>';
 
-          '<div class="mp-block">' +
-            '<div class="mp-title"><span>직접 초 입력</span><span>시간대별 기록</span></div>' +
-            '<div class="dur-grid">' +
-              '<div class="dur-box">' +
-                '<label for="shRedInput">빨강 (초)</label>' +
-                '<div class="stepper">' +
-                  '<button type="button" data-step="red" data-delta="-5">-5</button>' +
-                  '<input id="shRedInput" type="number" min="10" max="300" value="' + (st.cfg.red || "") + '" placeholder="예: 90">' +
-                  '<button type="button" data-step="red" data-delta="5">+5</button>' +
-                '</div>' +
-              '</div>' +
-              '<div class="dur-box">' +
-                '<label for="shGreenInput">초록 (초)</label>' +
-                '<div class="stepper">' +
-                  '<button type="button" data-step="green" data-delta="-5">-5</button>' +
-                  '<input id="shGreenInput" type="number" min="5" max="180" value="' + (st.cfg.green || "") + '" placeholder="예: 30">' +
-                  '<button type="button" data-step="green" data-delta="5">+5</button>' +
-                '</div>' +
-              '</div>' +
-            '</div>' +
-            '<div class="tod-grid">' + todHtml + '</div>' +
-          '</div>' +
+    bodyEl.innerHTML = heroHtml + actionsHtml;
 
-          '<div class="mp-actions">' +
-            '<button type="button" class="mp-action-btn group" id="shGroupBtn">🔗 같은 신호 묶기' + (members.length > 1 ? ' (' + members.length + '곳)' : '') + '</button>' +
-            '<div class="mp-row">' +
-              '<button type="button" class="mp-action-btn" id="shMoveBtn">위치 이동</button>' +
-              '<button type="button" class="mp-action-btn' + (resetArmed ? " armed" : "") + '" id="shResetBtn"' + (!isSet && !st.hasCycle ? ' disabled' : '') + '>' + (resetArmed ? "한 번 더 누르기" : "초기화") + '</button>' +
-              '<button type="button" class="mp-action-btn danger" id="shHideBtn">숨기기</button>' +
-            '</div>' +
-          '</div>' +
-        '</div>';
-    }
+    bodyEl.querySelector("#shAlertBtn")?.addEventListener("click", () => {
+      toggleSignalAlert({ region: meta.region, id: meta.id, dirKey: "", name: meta.name, currentPhase: phase }, showToast);
+      render(Date.now(), true);
+    });
 
-    bodyEl.innerHTML = heroHtml + quickSyncHtml + manageHtml;
-    bindAnyangEvents(cw, st, phase);
-  }
+    bodyEl.querySelector("#shStartMeasureBtn")?.addEventListener("click", () => {
+      viewMode = "measure";
+      render(Date.now(), true);
+    });
 
-  function bindAnyangEvents(cw, st, phase) {
-    const alertBtn = bodyEl.querySelector("#shAlertBtn");
-    if (alertBtn) {
-      alertBtn.addEventListener("click", () => {
-        toggleSignalAlert({ region: "anyang", id: cw.id, dirKey: "", name: cw.name, currentPhase: phase }, showToast);
-        render(Date.now(), true);
-      });
-    }
+    bodyEl.querySelector("#shOpenFixBtn")?.addEventListener("click", () => {
+      viewMode = "fix";
+      render(Date.now(), true);
+    });
 
     bodyEl.querySelector("#shSyncGreen")?.addEventListener("click", () => {
-      saveAnchor(cw.id, "green");
-      if (!st.hasCycle) {
-        manageOpen = true;
-        showToast("초록 기록 완료! 아래에서 신호 주기도 재어 보세요");
-      } else {
-        showToast("지금 초록불로 모든 기기에 동기화했어요");
-      }
+      saveAnchor(manualId, "green");
+      showToast("🟢 지금 초록불로 맞췄어요! (모든 기기 공유)");
       render(Date.now(), true);
     });
 
     bodyEl.querySelector("#shSyncRed")?.addEventListener("click", () => {
-      saveAnchor(cw.id, "red");
-      if (!st.hasCycle) {
-        manageOpen = true;
-        showToast("빨강 기록 완료! 아래에서 신호 주기도 재어 보세요");
-      } else {
-        showToast("지금 빨강불로 모든 기기에 동기화했어요");
-      }
+      saveAnchor(manualId, "red");
+      showToast("🔴 지금 빨강불로 맞췄어요! (모든 기기 공유)");
       render(Date.now(), true);
-    });
-
-    bodyEl.querySelector("#shToggleManage")?.addEventListener("click", () => {
-      manageOpen = !manageOpen;
-      if (!manageOpen) stopRecorder();
-      render(Date.now(), true);
-    });
-
-    if (!manageOpen) return;
-
-    const beginRec = (firstPhase) => {
-      if (navigator.vibrate) try { navigator.vibrate(25); } catch {}
-      recState = { step: 1, firstPhase, t1: Date.now(), t2: 0 };
-      clearInterval(recTicker);
-      recTicker = setInterval(() => {
-        const el = document.getElementById("recTimerVal");
-        if (!el || recState.step === 0) return;
-        const baseT = recState.step === 1 ? recState.t1 : recState.t2;
-        el.textContent = ((Date.now() - baseT) / 1000).toFixed(1) + "s";
-      }, 100);
-      render(Date.now(), true);
-    };
-
-    bodyEl.querySelector("#recStartRed")?.addEventListener("click", () => beginRec("red"));
-    bodyEl.querySelector("#recStartGreen")?.addEventListener("click", () => beginRec("green"));
-    bodyEl.querySelector("#recCancelBtn")?.addEventListener("click", () => {
-      stopRecorder();
-      render(Date.now(), true);
-    });
-
-    bodyEl.querySelector("#recNextBtn")?.addEventListener("click", () => {
-      const now = Date.now();
-      if (navigator.vibrate) try { navigator.vibrate(35); } catch {}
-      if (recState.step === 1) {
-        recState.t2 = now;
-        recState.step = 2;
-        render(now, true);
-      } else if (recState.step === 2) {
-        const d1 = Math.round((recState.t2 - recState.t1) / 1000);
-        const d2 = Math.round((now - recState.t2) / 1000);
-        const r = Math.max(10, Math.min(300, recState.firstPhase === "red" ? d1 : d2));
-        const g = Math.max(5, Math.min(180, recState.firstPhase === "green" ? d1 : d2));
-        saveCfg(cw.id, r, g, true);
-        saveAnchor(cw.id, recState.firstPhase);
-        stopRecorder();
-        showToast("주기 저장 완료! 빨강 " + r + "초 / 초록 " + g + "초");
-        render(Date.now(), true);
-      }
-    });
-
-    const redEl = bodyEl.querySelector("#shRedInput");
-    const greenEl = bodyEl.querySelector("#shGreenInput");
-    const applyManual = () => {
-      if (!redEl || !greenEl) return;
-      if (redEl.value === "" || greenEl.value === "") return;
-      const r = Math.max(10, Math.min(300, Number(redEl.value)));
-      const g = Math.max(5, Math.min(180, Number(greenEl.value)));
-      if (Number.isNaN(r) || Number.isNaN(g)) return;
-      saveCfg(cw.id, r, g, true);
-      showToast("주기 저장됨 (" + r + "초 / " + g + "초)");
-      render(Date.now(), true);
-    };
-    redEl?.addEventListener("change", applyManual);
-    greenEl?.addEventListener("change", applyManual);
-    bodyEl.querySelectorAll("[data-step]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const target = btn.dataset.step === "red" ? redEl : greenEl;
-        if (!target) return;
-        const cur = Number(target.value) || (btn.dataset.step === "red" ? 80 : 25);
-        target.value = String(cur + Number(btn.dataset.delta));
-        applyManual();
-      });
-    });
-
-    bodyEl.querySelector("#shGroupBtn")?.addEventListener("click", () => openGroupModal(cw));
-    bodyEl.querySelector("#shMoveBtn")?.addEventListener("click", () => {
-      if (onStartMove) onStartMove(cw.id);
-    });
-    bodyEl.querySelector("#shResetBtn")?.addEventListener("click", () => {
-      if (!resetArmed) {
-        resetArmed = true;
-        clearTimeout(resetArmTimer);
-        resetArmTimer = setTimeout(() => {
-          resetArmed = false;
-          render(Date.now(), true);
-        }, 3200);
-        render(Date.now(), true);
-        return;
-      }
-      disarmReset();
-      const cnt = resetSignal(cw.id);
-      showToast(cnt > 1 ? "묶인 " + cnt + "곳을 함께 초기화했어요" : "측정 전 상태로 초기화했어요");
-      render(Date.now(), true);
-    });
-    bodyEl.querySelector("#shHideBtn")?.addEventListener("click", () => {
-      const h = loadHiddenSet();
-      h.add(cw.id);
-      saveHiddenSet(h);
-      close();
-      showToast("지도에서 숨겼어요 (하단 복원 버튼으로 되돌리기)");
     });
   }
 
-  // ===== Group Modal (Anyang) =====
+  // ===== Group Modal =====
   function openGroupModal(curCw) {
+    if (!curCw) return;
     const curPos = getCwGeometry(curCw);
     const curMembers = new Set(getGroupMembers(curCw.id));
     const nearby = store.allCrosswalks
@@ -877,7 +1034,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
       .slice(0, 12);
 
     if (!nearby.length) {
-      groupListEl.innerHTML = '<div class="search-empty-hint">근처 220m 안에 다른 신호등이 없어요.</div>';
+      groupListEl.innerHTML = '<div class="search-empty-hint">근처에 같이 묶을 다른 신호등이 없어요.</div>';
     } else {
       groupListEl.innerHTML = nearby.map(x =>
         '<label class="group-option">' +
@@ -911,20 +1068,21 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
       saveGroupsMap(gmap);
       if (curCfg && curCfg.red >= 10 && curCfg.green >= 5) saveCfg(selId, curCfg.red, curCfg.green, curCfg.measured);
       if (curAnchor) copyAnchorToMembers(curAnchor, members);
-      showToast("🔗 " + members.length + "곳을 같은 신호 그룹으로 묶었어요");
+      showToast("🔗 " + members.length + "곳을 하나로 묶었어요!");
     } else {
       saveGroupsMap(gmap);
-      showToast("신호 그룹 연동을 해제했어요");
+      showToast("신호등 묶기를 해제했어요");
     }
     groupModal.classList.remove("open");
+    viewMode = "main";
     render(Date.now(), true);
   });
 
-  // ===== Header Button Handlers =====
+  // ===== Header Buttons =====
   favBtn.addEventListener("click", () => {
     if (!store.selected) return;
     const added = store.toggleFavorite(store.selected);
-    showToast(added ? "★ 즐겨찾기에 추가했어요" : "즐겨찾기에서 해제했어요");
+    showToast(added ? "★ 즐겨찾기에 저장했어요" : "즐겨찾기에서 뺐어요");
     render(Date.now(), true);
   });
 
@@ -939,7 +1097,7 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
     }
     try {
       await navigator.clipboard.writeText(url);
-      showToast("현재 신호등 링크를 복사했어요");
+      showToast("🔗 친구에게 보낼 링크를 복사했어요!");
     } catch {
       showToast("링크: " + url);
     }
@@ -948,10 +1106,10 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
   refreshBtn.addEventListener("click", () => {
     if (!store.selected) return;
     if (store.selected.region === "seoul") {
-      showToast("서울 실시간 신호 새로 보정 중…");
+      showToast("최신 신호를 불러오는 중…");
       fetchSeoulLive(store.selected.id, { force: true });
     } else if (store.selected.region === "ulsan") {
-      showToast("울산 실시간 신호 새로 불러오는 중…");
+      showToast("최신 신호를 불러오는 중…");
       pollUlsanLive({ force: true });
     }
   });
@@ -965,15 +1123,25 @@ export function initSheetUI({ onStartMove, onSelectionChanged, showToast }) {
       close();
       return;
     }
-    if (meta.region === "anyang") renderAnyangSheet(meta, now, forceDom);
+    if (viewMode === "measure") {
+      lastRenderKey = "";
+      renderMeasureWizard(meta, now);
+      return;
+    }
+    if (viewMode === "fix") {
+      lastRenderKey = "";
+      renderFixMenu(meta, now);
+      return;
+    }
+    if (meta.region === "anyang") renderManualSheet(meta, now, forceDom);
     else renderIntersectionSheet(meta, now, forceDom);
   }
 
-  store.on("seoul:updated", () => render(Date.now(), true));
-  store.on("ulsan:updated", () => render(Date.now(), true));
-  store.on("anyang:changed", () => render(Date.now(), true));
-  store.on("gps:changed", () => render(Date.now(), false));
-  store.on("alert:changed", () => render(Date.now(), true));
+  store.on("seoul:updated", () => { if (viewMode === "main") render(Date.now(), true); });
+  store.on("ulsan:updated", () => { if (viewMode === "main") render(Date.now(), true); });
+  store.on("anyang:changed", () => { if (viewMode === "main") render(Date.now(), true); });
+  store.on("gps:changed", () => { if (viewMode === "main") render(Date.now(), false); });
+  store.on("alert:changed", () => { if (viewMode === "main") render(Date.now(), true); });
 
-  return { open, close, tick: (now) => render(now, false) };
+  return { open, close, tick: (now) => { if (viewMode === "main") render(now, false); } };
 }
