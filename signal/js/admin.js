@@ -136,6 +136,22 @@ function fmtDate(ts, withSec = false) {
   return (d.getMonth() + 1) + "/" + d.getDate() + " " + hm + sec;
 }
 
+function userGroupKey(deviceId, ip) {
+  if (ip) return "ip:" + String(ip);
+  return "dev:" + String(deviceId || "unknown");
+}
+
+function matchesSelectedUser(deviceId, ip) {
+  if (!selectedUserFilter) return true;
+  if (selectedUserFilter.startsWith("ip:")) {
+    return !!(ip && ("ip:" + ip) === selectedUserFilter);
+  }
+  if (selectedUserFilter.startsWith("dev:")) {
+    return ("dev:" + (deviceId || "unknown")) === selectedUserFilter;
+  }
+  return deviceId === selectedUserFilter;
+}
+
 function loadApiKey() {
   try { return localStorage.getItem(LS_ADMIN_API_KEY) || ""; } catch { return ""; }
 }
@@ -436,25 +452,39 @@ function renderDashboard() {
   const learnFull = learned.filter(r => r.status === "full").length;
 
   const pendingInboxCount = new Set([...Object.keys(missing), ...Object.keys(feedback)]).size;
-  const visitorEntries = Object.values(visitors).filter(Boolean);
-  const onlineCount = visitorEntries.filter(v => v.lastSeen && (now - v.lastSeen) <= ONLINE_WINDOW_MS).length;
-  const todayCount = visitorEntries.filter(v => v.lastSeen && v.lastSeen >= todayStart).length;
-  const allUserIds = new Set([
-    ...Object.keys(visitors),
-    ...Object.values(fbState.audit_logs || {}).map(l => l?.deviceId).filter(Boolean),
-    ...Object.values(custom).map(c => c?.by?.deviceId).filter(Boolean),
-  ]);
+  const userGroups = new Map();
+  for (const [devId, v] of Object.entries(visitors)) {
+    if (!v) continue;
+    const gk = userGroupKey(devId, v.ip);
+    const prev = userGroups.get(gk) || { lastSeen: 0 };
+    if ((v.lastSeen || 0) > prev.lastSeen) prev.lastSeen = v.lastSeen || 0;
+    userGroups.set(gk, prev);
+  }
+  for (const log of Object.values(fbState.audit_logs || {})) {
+    if (!log?.deviceId) continue;
+    const gk = userGroupKey(log.deviceId, log.ip);
+    if (!userGroups.has(gk)) userGroups.set(gk, { lastSeen: log.at || 0 });
+  }
+  for (const c of Object.values(custom)) {
+    if (!c?.by?.deviceId) continue;
+    const gk = userGroupKey(c.by.deviceId, c.by.ip);
+    if (!userGroups.has(gk)) userGroups.set(gk, { lastSeen: 0 });
+  }
+  const groupVals = Array.from(userGroups.values());
+  const onlineCount = groupVals.filter(v => v.lastSeen && (now - v.lastSeen) <= ONLINE_WINDOW_MS).length;
+  const todayCount = groupVals.filter(v => v.lastSeen && v.lastSeen >= todayStart).length;
+  const totalUserCount = userGroups.size;
 
   if (ahOnlineCount) ahOnlineCount.textContent = String(onlineCount);
   if (navBadgeInbox) navBadgeInbox.textContent = String(pendingInboxCount);
-  if (navBadgeUsers) navBadgeUsers.textContent = onlineCount > 0 ? (onlineCount + "/" + allUserIds.size) : String(allUserIds.size);
+  if (navBadgeUsers) navBadgeUsers.textContent = onlineCount > 0 ? (onlineCount + "/" + totalUserCount) : String(totalUserCount);
   if (navBadgeCustoms) navBadgeCustoms.textContent = String(customCount);
   if (navBadgeLearning) navBadgeLearning.textContent = String(learnFull);
 
   statsGrid.innerHTML =
     '<div class="stat-card"><div class="stat-label">접속 중</div><div class="stat-val ok">' + onlineCount + '</div></div>' +
     '<div class="stat-card"><div class="stat-label">오늘 접속</div><div class="stat-val">' + todayCount + '</div></div>' +
-    '<div class="stat-card"><div class="stat-label">누적 사용자</div><div class="stat-val">' + allUserIds.size + '</div></div>' +
+    '<div class="stat-card"><div class="stat-label">누적 사용자</div><div class="stat-val">' + totalUserCount + '</div></div>' +
     '<div class="stat-card"><div class="stat-label">대기 제보</div><div class="stat-val warn">' + pendingInboxCount + '</div></div>' +
     '<div class="stat-card"><div class="stat-label">직접 등록</div><div class="stat-val">' + customCount + '</div></div>' +
     '<div class="stat-card"><div class="stat-label">전역 숨김</div><div class="stat-val">' + hiddenCount + '</div></div>';
@@ -843,7 +873,7 @@ function buildMapPins() {
     const seen = new Set();
     const entries = Object.entries(fbState.audit_logs || {})
       .map(([, log]) => log)
-      .filter(log => log && log.id && (!selectedUserFilter || log.deviceId === selectedUserFilter))
+      .filter(log => log && log.id && matchesSelectedUser(log.deviceId, log.ip))
       .sort((a, b) => (b.at || 0) - (a.at || 0));
     for (const log of entries) {
       if (seen.has(log.id)) continue;
@@ -1207,9 +1237,11 @@ function renderUsersTab() {
   const sub = activeFilter || "logs";
 
   if (selectedUserFilter) {
-    const alias = getUserAlias(selectedUserFilter);
+    const labelText = selectedUserFilter.startsWith("ip:")
+      ? ("IP " + selectedUserFilter.slice(3))
+      : (getUserAlias(selectedUserFilter) || selectedUserFilter);
     admBulkActions.innerHTML =
-      '<span class="adm-badge ok">필터: ' + escapeHtml(alias || selectedUserFilter) + '</span>' +
+      '<span class="adm-badge ok">필터: ' + escapeHtml(labelText) + '</span>' +
       '<button type="button" class="adm-btn" id="btnMapSelectedUser">지도에서 보기</button>' +
       '<button type="button" class="adm-btn ghost" id="btnClearUserFilter">전체 사용자 보기</button>';
     document.getElementById("btnMapSelectedUser")?.addEventListener("click", () => {
@@ -1244,16 +1276,19 @@ function renderUsersTab() {
       createdCounts.set(cw.by.deviceId, (createdCounts.get(cw.by.deviceId) || 0) + 1);
     }
 
-    const merged = new Map();
+    const perDevice = new Map();
     for (const [devId, v] of Object.entries(fbState.visitors || {})) {
       if (!v) continue;
-      merged.set(devId, {
+      perDevice.set(devId, {
         deviceId: devId,
         deviceLabel: v.deviceLabel || "알 수 없는 기기",
         ip: v.ip || null,
         screen: v.screen || null,
+        lang: v.lang || null,
+        ua: v.ua || null,
         mode: v.mode || null,
         lastTarget: v.lastTarget || null,
+        lastTargetId: v.lastTargetId || null,
         firstSeen: v.firstSeen || v.lastSeen || 0,
         lastSeen: v.lastSeen || 0,
         visits: v.visits || 1,
@@ -1264,14 +1299,17 @@ function renderUsersTab() {
     for (const log of Object.values(logs)) {
       const devId = log?.deviceId;
       if (!devId) continue;
-      if (!merged.has(devId)) {
-        merged.set(devId, {
+      if (!perDevice.has(devId)) {
+        perDevice.set(devId, {
           deviceId: devId,
           deviceLabel: log.deviceLabel || "알 수 없는 기기",
           ip: log.ip || null,
-          screen: null,
-          mode: null,
+          screen: log.screen || null,
+          lang: null,
+          ua: log.ua || null,
+          mode: log.mode || null,
           lastTarget: null,
+          lastTargetId: null,
           firstSeen: log.at || 0,
           lastSeen: log.at || 0,
           visits: 1,
@@ -1279,34 +1317,74 @@ function renderUsersTab() {
           created: createdCounts.get(devId) || 0,
         });
       } else {
-        const cur = merged.get(devId);
+        const cur = perDevice.get(devId);
         if (log.ip && !cur.ip) cur.ip = log.ip;
         if ((log.at || 0) > cur.lastSeen) cur.lastSeen = log.at;
       }
     }
 
+    // Group devices by IP (same IP => same user)
+    const grouped = new Map();
+    for (const d of perDevice.values()) {
+      const gk = userGroupKey(d.deviceId, d.ip);
+      if (!grouped.has(gk)) {
+        grouped.set(gk, {
+          groupKey: gk,
+          deviceId: d.deviceId,
+          deviceIds: [d.deviceId],
+          deviceLabels: [d.deviceLabel],
+          devices: [d],
+          ip: d.ip,
+          screen: d.screen,
+          mode: d.mode,
+          lastTarget: d.lastTarget,
+          firstSeen: d.firstSeen || d.lastSeen || 0,
+          lastSeen: d.lastSeen || 0,
+          visits: d.visits || 1,
+          actions: d.actions || 0,
+          created: d.created || 0,
+        });
+      } else {
+        const g = grouped.get(gk);
+        g.deviceIds.push(d.deviceId);
+        if (d.deviceLabel && !g.deviceLabels.includes(d.deviceLabel)) g.deviceLabels.push(d.deviceLabel);
+        g.devices.push(d);
+        g.visits += (d.visits || 1);
+        g.actions += (d.actions || 0);
+        g.created += (d.created || 0);
+        if (d.firstSeen && (!g.firstSeen || d.firstSeen < g.firstSeen)) g.firstSeen = d.firstSeen;
+        if ((d.lastSeen || 0) >= (g.lastSeen || 0)) {
+          g.lastSeen = d.lastSeen || 0;
+          g.deviceId = d.deviceId;
+          if (d.screen) g.screen = d.screen;
+          if (d.mode) g.mode = d.mode;
+          if (d.lastTarget) g.lastTarget = d.lastTarget;
+        }
+      }
+    }
+
     const q = searchQuery.toLowerCase();
-    const rows = Array.from(merged.values())
+    const rows = Array.from(grouped.values())
       .map(v => {
         const online = !!(v.lastSeen && (now - v.lastSeen) <= ONLINE_MS);
         const today = !!(v.lastSeen && v.lastSeen >= todayStart);
-        const devBlocked = !!blockedDevs[v.deviceId];
+        const devBlocked = v.deviceIds.some(did => !!blockedDevs[did]);
         const ipKey = v.ip ? ipToKey(v.ip) : "";
         const ipBlocked = !!(ipKey && blockedIps[ipKey]);
-        return { ...v, online, today, devBlocked, ipKey, ipBlocked, blocked: devBlocked || ipBlocked };
+        const alias = v.deviceIds.map(did => getUserAlias(did)).find(Boolean) || "";
+        return { ...v, alias, online, today, devBlocked, ipKey, ipBlocked, blocked: devBlocked || ipBlocked };
       })
       .filter(v => {
-        if (selectedUserFilter && v.deviceId !== selectedUserFilter) return false;
+        if (selectedUserFilter && !v.deviceIds.some(did => matchesSelectedUser(did, v.ip))) return false;
         if (sub === "v_online" && !v.online) return false;
         if (sub === "v_today" && !v.today) return false;
         if (sub === "v_active" && v.actions === 0 && v.created === 0) return false;
         if (sub === "v_browse" && (v.actions > 0 || v.created > 0)) return false;
         if (sub === "v_blocked" && !v.blocked) return false;
         if (!q) return true;
-        const alias = getUserAlias(v.deviceId).toLowerCase();
-        return alias.includes(q) ||
-          v.deviceId.toLowerCase().includes(q) ||
-          (v.deviceLabel || "").toLowerCase().includes(q) ||
+        return v.alias.toLowerCase().includes(q) ||
+          v.deviceIds.some(did => did.toLowerCase().includes(q)) ||
+          v.deviceLabels.some(lbl => lbl.toLowerCase().includes(q)) ||
           (v.ip || "").toLowerCase().includes(q) ||
           (v.lastTarget || "").toLowerCase().includes(q);
       })
@@ -1322,18 +1400,17 @@ function renderUsersTab() {
     }
 
     tabContent.innerHTML = rows.slice(0, 200).map(v => {
-      const alias = getUserAlias(v.deviceId);
       const toneCls = v.blocked ? "is-blocked" : v.online ? "is-online" : "";
-      const rawV = fbState.visitors?.[v.deviceId] || {};
+      const primaryLabel = v.deviceLabels[0] || "알 수 없는 기기";
       return (
         '<div class="adm-item ' + toneCls + '">' +
           '<div class="adm-item-main">' +
             '<div class="adm-item-title">' +
               (v.online ? '<span class="adm-badge ok">접속 중</span>' : v.today ? '<span class="adm-badge sky">오늘</span>' : '<span class="adm-badge">이전 방문</span>') +
-              (alias ? '<span class="adm-badge ok">별명: ' + escapeHtml(alias) + '</span>' : '') +
-              '<span class="adm-badge sky">' + escapeHtml(v.deviceLabel) + '</span>' +
-              '<span>' + escapeHtml(v.deviceId) + '</span>' +
-              (v.ip ? '<span class="adm-badge">IP ' + escapeHtml(v.ip) + '</span>' : '') +
+              (v.alias ? '<span class="adm-badge ok">별명: ' + escapeHtml(v.alias) + '</span>' : '') +
+              (v.ip ? '<span class="adm-badge sky">IP ' + escapeHtml(v.ip) + '</span>' : '') +
+              v.deviceLabels.map(lbl => '<span class="adm-badge">' + escapeHtml(lbl) + '</span>').join("") +
+              (v.deviceIds.length > 1 ? '<span class="adm-badge warn">기기 ' + v.deviceIds.length + '대 통합</span>' : '<span>' + escapeHtml(v.deviceId) + '</span>') +
               (v.devBlocked ? '<span class="adm-badge danger">기기 차단됨</span>' : '') +
               (v.ipBlocked ? '<span class="adm-badge danger">IP 차단됨</span>' : '') +
             '</div>' +
@@ -1348,13 +1425,13 @@ function renderUsersTab() {
             '<div class="adm-item-sub">마지막 접속: ' + fmtDate(v.lastSeen, true) + ' (' + fmtAgeSec(v.lastSeen) + ') · 최초 접속: ' + fmtDate(v.firstSeen, true) + '</div>' +
           '</div>' +
           '<div class="adm-item-actions">' +
-            '<button type="button" class="adm-btn ghost" data-act="toggle-visitor-detail" data-id="' + escapeHtml(v.deviceId) + '">상세 정보</button>' +
+            '<button type="button" class="adm-btn ghost" data-act="toggle-visitor-detail" data-id="' + escapeHtml(v.groupKey) + '">상세 정보</button>' +
             (v.actions > 0
-              ? '<button type="button" class="adm-btn" data-act="filter-user" data-id="' + escapeHtml(v.deviceId) + '">활동 이력</button>'
+              ? '<button type="button" class="adm-btn" data-act="filter-user" data-id="' + escapeHtml(v.groupKey) + '">활동 이력</button>'
               : '') +
-            '<button type="button" class="adm-btn" data-act="set-alias" data-id="' + escapeHtml(v.deviceId + "|" + (v.deviceLabel || "") + "|" + (v.ip || "")) + '">별명 설정</button>' +
+            '<button type="button" class="adm-btn" data-act="set-alias" data-id="' + escapeHtml(v.deviceId + "|" + primaryLabel + "|" + (v.ip || "")) + '">별명 설정</button>' +
             (!v.devBlocked
-              ? '<button type="button" class="adm-btn danger" data-act="block-dev" data-id="' + escapeHtml(v.deviceId + "|" + (v.deviceLabel || "") + "|" + (v.ip || "")) + '">기기 차단</button>'
+              ? '<button type="button" class="adm-btn danger" data-act="block-dev" data-id="' + escapeHtml(v.deviceId + "|" + primaryLabel + "|" + (v.ip || "")) + '">기기 차단</button>'
               : '<button type="button" class="adm-btn" data-act="unblock-dev" data-id="' + escapeHtml(v.deviceId) + '">기기 차단 해제</button>') +
             (v.ip
               ? (!v.ipBlocked
@@ -1362,14 +1439,16 @@ function renderUsersTab() {
                   : '<button type="button" class="adm-btn" data-act="unblock-ip" data-id="' + escapeHtml(v.ipKey) + '">IP 차단 해제</button>')
               : '') +
           '</div>' +
-          '<div class="adm-detail-box" data-detail-for="vis:' + escapeHtml(v.deviceId) + '" hidden>' +
-            '<div class="adm-detail-grid">' +
-              '<div class="adm-detail-kv"><b>기기 ID</b>' + escapeHtml(v.deviceId) + '</div>' +
-              '<div class="adm-detail-kv"><b>IP 주소</b>' + escapeHtml(v.ip || "미확인") + '</div>' +
-              '<div class="adm-detail-kv"><b>화면 / 언어</b>' + escapeHtml((v.screen || "—") + " / " + (rawV.lang || "—")) + '</div>' +
-              '<div class="adm-detail-kv"><b>마지막 본 신호</b>' + escapeHtml((v.lastTarget || "—") + (rawV.lastTargetId ? " (" + rawV.lastTargetId + ")" : "")) + '</div>' +
-            '</div>' +
-            (rawV.ua ? '<div class="adm-detail-kv"><b>User-Agent</b>' + escapeHtml(rawV.ua) + '</div>' : '') +
+          '<div class="adm-detail-box" data-detail-for="vis:' + escapeHtml(v.groupKey) + '" hidden>' +
+            v.devices.map(d =>
+              '<div class="adm-detail-grid" style="border-bottom:1px solid var(--border);padding-bottom:6px;">' +
+                '<div class="adm-detail-kv"><b>기기 ID (' + escapeHtml(d.deviceLabel) + ')</b>' + escapeHtml(d.deviceId) + '</div>' +
+                '<div class="adm-detail-kv"><b>화면 / 언어 / 방문</b>' + escapeHtml((d.screen || "—") + " / " + (d.lang || "—") + " / " + d.visits + "회") + '</div>' +
+                '<div class="adm-detail-kv"><b>마지막 본 신호</b>' + escapeHtml((d.lastTarget || "—") + (d.lastTargetId ? " (" + d.lastTargetId + ")" : "")) + '</div>' +
+                '<div class="adm-detail-kv"><b>접속 시각</b>' + escapeHtml(fmtDate(d.lastSeen, true)) + '</div>' +
+              '</div>' +
+              (d.ua ? '<div class="adm-detail-kv"><b>User-Agent</b>' + escapeHtml(d.ua) + '</div>' : '')
+            ).join("") +
           '</div>' +
         '</div>'
       );
@@ -1412,7 +1491,7 @@ function renderUsersTab() {
   const entries = Object.entries(logs)
     .map(([logId, log]) => ({ logId, ...log, meta: resolveMeta(log.id) }))
     .filter(r => {
-      if (selectedUserFilter && r.deviceId !== selectedUserFilter) return false;
+      if (!matchesSelectedUser(r.deviceId, r.ip)) return false;
       if (!searchQuery) return true;
       const q = searchQuery.toLowerCase();
       const alias = getUserAlias(r.deviceId).toLowerCase();
@@ -1427,11 +1506,15 @@ function renderUsersTab() {
 
   if (sub === "by_user") {
     const groups = new Map();
-    const ensureGroup = (k, label, ip, at) => {
+    const ensureGroup = (devId, label, ip, at) => {
+      const k = userGroupKey(devId, ip);
       if (!groups.has(k)) {
         groups.set(k, {
-          deviceId: k,
+          groupKey: k,
+          deviceId: devId,
+          deviceIds: devId ? [devId] : [],
           deviceLabel: label || "알 수 없는 기기",
+          deviceLabels: label ? [label] : [],
           ip: ip || null,
           count: 0,
           lastAt: at || 0,
@@ -1439,20 +1522,26 @@ function renderUsersTab() {
           created: [],
         });
       }
-      return groups.get(k);
+      const g = groups.get(k);
+      if (devId && !g.deviceIds.includes(devId)) g.deviceIds.push(devId);
+      if (label && !g.deviceLabels.includes(label)) g.deviceLabels.push(label);
+      return g;
     };
 
     for (const r of entries) {
       const g = ensureGroup(r.deviceId || "unknown", r.deviceLabel, r.ip, r.at);
       g.count++;
       if (r.ip && !g.ip) g.ip = r.ip;
-      if ((r.at || 0) > g.lastAt) g.lastAt = r.at;
+      if ((r.at || 0) > g.lastAt) {
+        g.lastAt = r.at;
+        if (r.deviceId) g.deviceId = r.deviceId;
+      }
       g.items.push(r);
     }
 
     for (const [cid, cw] of Object.entries(fbState.custom || {})) {
       if (!cw || !cw.by?.deviceId) continue;
-      if (selectedUserFilter && cw.by.deviceId !== selectedUserFilter) continue;
+      if (!matchesSelectedUser(cw.by.deviceId, cw.by.ip)) continue;
       const g = ensureGroup(cw.by.deviceId, cw.by.deviceLabel, cw.by.ip, 0);
       if (cw.by.ip && !g.ip) g.ip = cw.by.ip;
       g.created.push({ id: cid, cw });
@@ -1465,11 +1554,11 @@ function renderUsersTab() {
     }
 
     tabContent.innerHTML = userRows.map(g => {
-      const alias = getUserAlias(g.deviceId);
-      const devBlocked = !!blockedDevs[g.deviceId];
+      const alias = g.deviceIds.map(did => getUserAlias(did)).find(Boolean) || "";
+      const devBlocked = g.deviceIds.some(did => !!blockedDevs[did]);
       const ipKey = g.ip ? ipToKey(g.ip) : "";
       const ipBlocked = !!(ipKey && blockedIps[ipKey]);
-      const revKey = "revuser:" + g.deviceId;
+      const revKey = "revuser:" + g.groupKey;
       const isArmed = armedActionKey === revKey;
       const createdHtml = g.created.length
         ? '<div class="adm-item-sub" style="margin-top:6px;color:var(--sky);">만든 신호등 (' + g.created.length + '곳): ' +
@@ -1485,22 +1574,22 @@ function renderUsersTab() {
           '<div class="adm-item-main">' +
             '<div class="adm-item-title">' +
               (alias ? '<span class="adm-badge ok">별명: ' + escapeHtml(alias) + '</span>' : '') +
-              '<span class="adm-badge sky">' + escapeHtml(g.deviceLabel) + '</span>' +
-              '<span>' + escapeHtml(g.deviceId) + '</span>' +
-              (g.ip ? '<span class="adm-badge">IP ' + escapeHtml(g.ip) + '</span>' : '') +
+              (g.ip ? '<span class="adm-badge sky">IP ' + escapeHtml(g.ip) + '</span>' : '') +
+              g.deviceLabels.map(lbl => '<span class="adm-badge">' + escapeHtml(lbl) + '</span>').join("") +
+              (g.deviceIds.length > 1 ? '<span class="adm-badge warn">기기 ' + g.deviceIds.length + '대 통합</span>' : '<span>' + escapeHtml(g.deviceId) + '</span>') +
               '<span class="adm-badge warn">활동 ' + g.count + '건</span>' +
               (g.created.length ? '<span class="adm-badge ok">생성 ' + g.created.length + '곳</span>' : '') +
               (devBlocked ? '<span class="adm-badge danger">기기 차단됨</span>' : '') +
               (ipBlocked ? '<span class="adm-badge danger">IP 차단됨</span>' : '') +
             '</div>' +
-            '<div class="adm-item-sub">최근 활동: ' + fmtDate(g.lastAt) + ' · 대상: ' + g.items.slice(0, 3).map(x => escapeHtml(x.meta.name)).join(", ") + '</div>' +
+            '<div class="adm-item-sub">최근 활동: ' + fmtDate(g.lastAt, true) + ' · 대상: ' + g.items.slice(0, 3).map(x => escapeHtml(x.meta.name)).join(", ") + '</div>' +
             createdHtml +
           '</div>' +
           '<div class="adm-item-actions">' +
-            '<button type="button" class="adm-btn" data-act="map-user" data-id="' + escapeHtml(g.deviceId) + '">지도에서 보기</button>' +
-            '<button type="button" class="adm-btn" data-act="filter-user" data-id="' + escapeHtml(g.deviceId) + '">이 사용자 기록만</button>' +
+            '<button type="button" class="adm-btn" data-act="map-user" data-id="' + escapeHtml(g.groupKey) + '">지도에서 보기</button>' +
+            '<button type="button" class="adm-btn" data-act="filter-user" data-id="' + escapeHtml(g.groupKey) + '">이 사용자 기록만</button>' +
             '<button type="button" class="adm-btn" data-act="set-alias" data-id="' + escapeHtml(g.deviceId + "|" + (g.deviceLabel || "") + "|" + (g.ip || "")) + '">별명 설정</button>' +
-            '<button type="button" class="adm-btn ' + (isArmed ? "armed" : "warn") + '" data-act="revert-user" data-id="' + escapeHtml(g.deviceId) + '">' +
+            '<button type="button" class="adm-btn ' + (isArmed ? "armed" : "warn") + '" data-act="revert-user" data-id="' + escapeHtml(g.groupKey) + '">' +
               (isArmed ? "확인: " + g.count + "건 전부 되돌리기" : "수정 전부 되돌리기") +
             '</button>' +
             (!devBlocked
@@ -1762,7 +1851,7 @@ tabContent.addEventListener("click", async (e) => {
     } else if (act === "revert-user") {
       armOrConfirm("revuser:" + id, async () => {
         const entries = Object.entries(fbState.audit_logs || {})
-          .filter(([, l]) => l && l.deviceId === id)
+          .filter(([, l]) => l && (userGroupKey(l.deviceId, l.ip) === id || l.deviceId === id))
           .sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
         for (const [logId, log] of entries) {
           await revertAuditEntry(logId, log);
