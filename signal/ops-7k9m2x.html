@@ -8,8 +8,9 @@
   <title>신호등 운영 콘솔</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="css/tokens.css?v=20270101q">
-  <link rel="stylesheet" href="css/admin.css?v=20270101q">
+  <link rel="stylesheet" href="css/tokens.css?v=20270101r">
+  <link rel="stylesheet" href="css/admin.css?v=20270101r">
+  <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=deb8841ffde644356d5eec94764ab0ea&autoload=false"></script>
 </head>
 <body>
   <div class="admin-shell">
@@ -73,15 +74,25 @@
 
       <nav class="tab-bar" role="tablist">
         <button type="button" class="tab-btn active" data-tab="reports">신고·제보함</button>
+        <button type="button" class="tab-btn" data-tab="map">지도 관제</button>
+        <button type="button" class="tab-btn" data-tab="learning">학습 현황</button>
         <button type="button" class="tab-btn" data-tab="custom">직접 등록 관리</button>
         <button type="button" class="tab-btn" data-tab="hidden">전역 숨김 목록</button>
-        <button type="button" class="tab-btn" data-tab="manual">수동 시간·캐시</button>
+        <button type="button" class="tab-btn" data-tab="manual">수동 시간</button>
       </nav>
 
-      <div class="tab-toolbar">
+      <div class="tab-toolbar" id="tabToolbar">
         <input id="admSearch" type="search" class="adm-search" placeholder="이름, 동, ID, 지역으로 검색…">
-        <div class="filter-chips" id="admFilterChips"></div>
+        <div class="toolbar-row">
+          <div class="filter-chips" id="admFilterChips"></div>
+          <div class="bulk-actions" id="admBulkActions"></div>
+        </div>
       </div>
+
+      <section id="mapViewWrap" class="ops-map-wrap" hidden>
+        <div id="opsMap" class="ops-map"></div>
+        <div id="opsMapSelected" class="ops-map-selected" hidden></div>
+      </section>
 
       <section id="tabContent" class="tab-content"></section>
     </main>
@@ -151,6 +162,6 @@
   </div>
 
   <div id="admToast" class="adm-toast" role="status" aria-live="polite"></div>
-  <script type="module" src="js/admin.js?v=20270101p"></script>
+  <script type="module" src="js/admin.js?v=20270101r"></script>
 </body>
 </html>

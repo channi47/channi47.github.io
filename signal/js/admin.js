@@ -1,4 +1,5 @@
-import { DATA_URLS, FB_STATE_BASE, SIGNAL_RELAY } from "./config.js";
+import { DATA_URLS, FB_STATE_BASE, LEARNED_TTL_MS, SIGNAL_RELAY, TOD_LABELS } from "./config.js";
+import { fmtAgeSec, getTodSlot } from "./signal-engine.js";
 
 const LS_ADMIN_API_KEY = "sig_admin_fb_api_key";
 const LS_ADMIN_SESSION = "sig_admin_fb_session";
@@ -7,12 +8,19 @@ let session = loadSession();
 let apiKey = loadApiKey();
 let fbState = {};
 let catalogById = new Map();
+let seoulTotalCount = 2758;
+let ulsanTotalCount = 402;
 let activeTab = "reports";
 let activeFilter = "all";
 let searchQuery = "";
 let armedActionKey = null;
 let armedTimer = null;
 let toastTimer = null;
+
+// Ops Map state
+let opsMap = null;
+let opsOverlays = [];
+let selectedMapPin = null;
 
 const loginSection = document.getElementById("loginSection");
 const dashSection = document.getElementById("dashSection");
@@ -28,6 +36,10 @@ const statsGrid = document.getElementById("statsGrid");
 const tabContent = document.getElementById("tabContent");
 const admSearch = document.getElementById("admSearch");
 const admFilterChips = document.getElementById("admFilterChips");
+const admBulkActions = document.getElementById("admBulkActions");
+const mapViewWrap = document.getElementById("mapViewWrap");
+const opsMapEl = document.getElementById("opsMap");
+const opsMapSelected = document.getElementById("opsMapSelected");
 const admToast = document.getElementById("admToast");
 
 const editModal = document.getElementById("editModal");
@@ -102,9 +114,7 @@ async function signInWithPassword(key, email, password) {
     }
   );
   const j = await r.json();
-  if (!r.ok) {
-    throw new Error(j?.error?.message || "로그인에 실패했습니다");
-  }
+  if (!r.ok) throw new Error(j?.error?.message || "로그인에 실패했습니다");
   return {
     idToken: j.idToken,
     refreshToken: j.refreshToken,
@@ -198,14 +208,18 @@ async function loadAllData() {
   for (const cw of (Array.isArray(anyangRes) ? anyangRes : [])) {
     if (cw && cw.id) catalogById.set(String(cw.id), { region: "안양", name: cw.name, sub: cw.dong || "", lat: cw.lat, lng: cw.lon });
   }
-  for (const ix of (Array.isArray(seoulRes) ? seoulRes : [])) {
+  const seoulArr = Array.isArray(seoulRes) ? seoulRes : [];
+  if (seoulArr.length) seoulTotalCount = seoulArr.length;
+  for (const ix of seoulArr) {
     if (ix && ix.id) {
       const rec = { region: "서울", name: ix.name || ("서울 " + ix.id), sub: "ID " + ix.id, lat: ix.lat, lng: ix.lng };
       catalogById.set(String(ix.id), rec);
       catalogById.set("seoul_" + ix.id, rec);
     }
   }
-  for (const ix of (Array.isArray(ulsanRes) ? ulsanRes : [])) {
+  const ulsanArr = Array.isArray(ulsanRes) ? ulsanRes : [];
+  if (ulsanArr.length) ulsanTotalCount = ulsanArr.length;
+  for (const ix of ulsanArr) {
     if (ix && ix.crsrdId) {
       const rec = { region: "울산", name: ix.crsrdNm || ("울산 " + ix.crsrdId), sub: "ID " + ix.crsrdId, lat: ix.lat, lng: ix.lng };
       catalogById.set(String(ix.crsrdId), rec);
@@ -228,10 +242,10 @@ function resolveMeta(id) {
 function mapLinkHtml(meta) {
   if (!meta.lat || !meta.lng) return "";
   const url = "./?lat=" + encodeURIComponent(meta.lat) + "&lng=" + encodeURIComponent(meta.lng) + "&lv=3";
-  return '<a href="' + url + '" target="_blank" rel="noopener" class="adm-btn ghost" style="text-decoration:none;">지도 보기</a>';
+  return '<a href="' + url + '" target="_blank" rel="noopener" class="adm-btn ghost" style="text-decoration:none;">지도 앱</a>';
 }
 
-function armOrConfirm(key, labelDefault, labelArmed, fn) {
+function armOrConfirm(key, fn) {
   if (armedActionKey === key) {
     armedActionKey = null;
     clearTimeout(armedTimer);
@@ -248,26 +262,72 @@ function armOrConfirm(key, labelDefault, labelArmed, fn) {
   showToast("한 번 더 누르면 실행됩니다");
 }
 
+function collectLearnedRecords(now = Date.now()) {
+  const curSlot = getTodSlot(now);
+  const sources = [
+    fbState.learned_cycles || {},
+    fbState.state?.learned_cycles || {},
+  ];
+  const byKey = new Map();
+
+  for (const tree of sources) {
+    for (const region of ["seoul", "ulsan"]) {
+      const regionTree = tree[region];
+      if (!regionTree || typeof regionTree !== "object") continue;
+      for (const [id, bySlot] of Object.entries(regionTree)) {
+        if (!bySlot || typeof bySlot !== "object") continue;
+        // Prefer current slot, fallback to latest slot
+        const entries = Object.entries(bySlot).filter(([, rec]) => rec && rec.dirs);
+        if (!entries.length) continue;
+        entries.sort((a, b) => (a[0] === curSlot ? -1 : b[0] === curSlot ? 1 : (b[1].at || 0) - (a[1].at || 0)));
+        const [slot, rec] = entries[0];
+        const k = region + ":" + id;
+        const prev = byKey.get(k);
+        if (prev && (prev.at || 0) >= (rec.at || 0)) continue;
+
+        const dirVals = Object.values(rec.dirs || {});
+        const fullDirs = dirVals.filter(d => d && d.greenSec >= 5 && d.redSec >= 5);
+        const fresh = slot === curSlot && rec.at && (now - rec.at) < LEARNED_TTL_MS;
+        const status = !fresh ? "expired" : (fullDirs.length > 0 ? "full" : "partial");
+        byKey.set(k, {
+          key: k,
+          region,
+          id,
+          slot,
+          at: rec.at || 0,
+          status,
+          dirCount: dirVals.length,
+          fullCount: fullDirs.length,
+          sampleCycle: fullDirs[0] ? ("초록 " + fullDirs[0].greenSec + "초 / 빨강 " + fullDirs[0].redSec + "초") : "전환 대기 중",
+          meta: resolveMeta(region === "seoul" ? id : "ulsan_" + id),
+        });
+      }
+    }
+  }
+  return Array.from(byKey.values());
+}
+
 function renderDashboard() {
   const missing = fbState.missing_reports || {};
   const feedback = fbState.feedback || {};
   const custom = fbState.custom || {};
   const adminHidden = fbState.admin_hidden || {};
   const anchors = fbState.anchors || {};
-  const learnedSeoul = fbState.learned_cycles?.seoul || fbState.state?.learned_cycles?.seoul || {};
+  const learned = collectLearnedRecords();
 
   const missingCount = Object.keys(missing).length;
   const badFeedbackCount = Object.values(feedback).filter(v => (v?.bad || 0) > 0).length;
   const customCount = Object.keys(custom).length;
   const hiddenCount = Object.keys(adminHidden).filter(k => adminHidden[k]).length;
-  const learnedCount = Object.keys(learnedSeoul).length;
+  const learnFull = learned.filter(r => r.status === "full").length;
+  const learnPart = learned.filter(r => r.status === "partial").length;
 
   statsGrid.innerHTML =
     '<div class="stat-card"><div class="stat-label">없음 제보</div><div class="stat-val warn">' + missingCount + '</div></div>' +
     '<div class="stat-card"><div class="stat-label">오류(틀려요)</div><div class="stat-val danger">' + badFeedbackCount + '</div></div>' +
     '<div class="stat-card"><div class="stat-label">직접 등록</div><div class="stat-val">' + customCount + '</div></div>' +
     '<div class="stat-card"><div class="stat-label">전역 숨김</div><div class="stat-val">' + hiddenCount + '</div></div>' +
-    '<div class="stat-card"><div class="stat-label">서울 학습 캐시</div><div class="stat-val ok">' + learnedCount + '</div></div>' +
+    '<div class="stat-card"><div class="stat-label">완전 학습 / 학습 중</div><div class="stat-val ok">' + learnFull + ' / ' + learnPart + '</div></div>' +
     '<div class="stat-card"><div class="stat-label">수동 동기화</div><div class="stat-val">' + Object.keys(anchors).length + '</div></div>';
 
   renderFilterChips();
@@ -283,16 +343,26 @@ function renderFilterChips() {
       { k: "missing", label: "없음 제보만" },
       { k: "bad", label: "틀려요만" },
     ];
+  } else if (activeTab === "map") {
+    chips = [
+      { k: "reported", label: "신고된 신호만" },
+      { k: "custom", label: "직접 등록만" },
+      { k: "hidden", label: "전역 숨김만" },
+      { k: "learning", label: "학습 진행/완료" },
+    ];
+  } else if (activeTab === "learning") {
+    chips = [
+      { k: "all", label: "전체" },
+      { k: "partial", label: "학습 중" },
+      { k: "full", label: "완전 학습" },
+      { k: "expired", label: "만료됨" },
+    ];
   } else if (activeTab === "custom") {
     chips = [
       { k: "all", label: "전체" },
       { k: "ped", label: "보행만" },
       { k: "car", label: "차량만" },
     ];
-  }
-  if (!chips.length) {
-    admFilterChips.innerHTML = "";
-    return;
   }
   admFilterChips.innerHTML = chips.map(c =>
     '<button type="button" class="fchip' + (activeFilter === c.k ? " active" : "") + '" data-filter="' + c.k + '">' + c.label + '</button>'
@@ -309,7 +379,13 @@ function matchesQuery(id, meta) {
 }
 
 function renderTab() {
+  mapViewWrap.hidden = activeTab !== "map";
+  tabContent.hidden = activeTab === "map";
+  admBulkActions.innerHTML = "";
+
   if (activeTab === "reports") renderReportsTab();
+  else if (activeTab === "map") renderMapTab();
+  else if (activeTab === "learning") renderLearningTab();
   else if (activeTab === "custom") renderCustomTab();
   else if (activeTab === "hidden") renderHiddenTab();
   else renderManualTab();
@@ -322,6 +398,7 @@ function renderReportsTab() {
 
   const ids = new Set([...Object.keys(missing), ...Object.keys(feedback)]);
   const rows = [];
+  const urgentUnhiddenIds = [];
   for (const id of ids) {
     const m = missing[id] || null;
     const f = feedback[id] || null;
@@ -329,6 +406,7 @@ function renderReportsTab() {
     const badCnt = Number(f?.bad) || 0;
     const okCnt = Number(f?.ok) || 0;
     if (!mCnt && !badCnt && !okCnt) continue;
+    if (mCnt >= 2 && !adminHidden[id]) urgentUnhiddenIds.push(id);
     if (activeFilter === "urgent" && mCnt < 2 && badCnt < 2) continue;
     if (activeFilter === "missing" && mCnt === 0) continue;
     if (activeFilter === "bad" && badCnt === 0) continue;
@@ -346,6 +424,27 @@ function renderReportsTab() {
     });
   }
   rows.sort((a, b) => (b.mCnt * 3 + b.badCnt * 2 - a.mCnt * 3 - a.badCnt * 2) || (b.at - a.at));
+
+  if (urgentUnhiddenIds.length) {
+    const isArmed = armedActionKey === "bulk-hide-urgent";
+    admBulkActions.innerHTML =
+      '<button type="button" class="adm-btn ' + (isArmed ? "armed" : "warn") + '" id="btnBulkHideUrgent">' +
+        (isArmed ? "확인: " + urgentUnhiddenIds.length + "건 일괄 숨김" : "2건+ 없음 제보 " + urgentUnhiddenIds.length + "건 일괄 숨김") +
+      '</button>';
+    document.getElementById("btnBulkHideUrgent")?.addEventListener("click", () => {
+      armOrConfirm("bulk-hide-urgent", async () => {
+        try {
+          await Promise.all(urgentUnhiddenIds.map(id => adminWrite("admin_hidden/" + encodeURIComponent(id), "PUT", true)));
+          if (!fbState.admin_hidden) fbState.admin_hidden = {};
+          urgentUnhiddenIds.forEach(id => { fbState.admin_hidden[id] = true; });
+          showToast(urgentUnhiddenIds.length + "건을 전역 숨김 처리했습니다");
+          renderDashboard();
+        } catch (err) {
+          showToast(err.message || "일괄 처리 실패");
+        }
+      });
+    });
+  }
 
   if (!rows.length) {
     tabContent.innerHTML = '<div class="adm-empty">조건에 맞는 신고·제보 내역이 없습니다.</div>';
@@ -376,6 +475,280 @@ function renderReportsTab() {
           '<button type="button" class="adm-btn ' + (isArmed ? "armed" : "danger") + '" data-act="clear-report" data-id="' + escapeHtml(r.id) + '">' +
             (isArmed ? "확인: 초기화" : "신고 초기화") +
           '</button>' +
+        '</div>' +
+      '</div>'
+    );
+  }).join("");
+}
+
+function clearOpsMapOverlays() {
+  for (const ov of opsOverlays) ov.setMap(null);
+  opsOverlays = [];
+}
+
+function renderMapSelectedCard() {
+  if (!selectedMapPin) {
+    opsMapSelected.hidden = true;
+    return;
+  }
+  const p = selectedMapPin;
+  const adminHidden = fbState.admin_hidden || {};
+  const isHidden = !!adminHidden[p.id];
+  opsMapSelected.hidden = false;
+  opsMapSelected.innerHTML =
+    '<div class="adm-item" style="border:0;padding:0;background:transparent;">' +
+      '<div class="adm-item-main">' +
+        '<div class="adm-item-title">' +
+          '<span class="adm-badge sky">' + escapeHtml(p.meta.region) + '</span>' +
+          '<span>' + escapeHtml(p.meta.name) + '</span>' +
+          '<span class="adm-badge">' + escapeHtml(p.label) + '</span>' +
+        '</div>' +
+        '<div class="adm-item-sub">ID: ' + escapeHtml(p.id) + (p.sub ? ' · ' + escapeHtml(p.sub) : '') + '</div>' +
+      '</div>' +
+      '<div class="adm-item-actions">' +
+        mapLinkHtml(p.meta) +
+        (fbState.custom?.[p.id] ? '<button type="button" class="adm-btn" id="mapEditCustomBtn">수정</button>' : '') +
+        (!isHidden
+          ? '<button type="button" class="adm-btn warn" id="mapHideBtn">전역 숨김</button>'
+          : '<button type="button" class="adm-btn primary" id="mapUnhideBtn">숨김 해제</button>') +
+        ((fbState.missing_reports?.[p.id] || fbState.feedback?.[p.id])
+          ? '<button type="button" class="adm-btn danger" id="mapClearRepBtn">신고 초기화</button>'
+          : '') +
+      '</div>' +
+    '</div>';
+
+  opsMapSelected.querySelector("#mapEditCustomBtn")?.addEventListener("click", () => openEditModal(p.id));
+  opsMapSelected.querySelector("#mapHideBtn")?.addEventListener("click", async () => {
+    await adminWrite("admin_hidden/" + encodeURIComponent(p.id), "PUT", true);
+    if (!fbState.admin_hidden) fbState.admin_hidden = {};
+    fbState.admin_hidden[p.id] = true;
+    showToast("전역 숨김 처리했습니다");
+    renderDashboard();
+  });
+  opsMapSelected.querySelector("#mapUnhideBtn")?.addEventListener("click", async () => {
+    await adminWrite("admin_hidden/" + encodeURIComponent(p.id), "DELETE");
+    if (fbState.admin_hidden) delete fbState.admin_hidden[p.id];
+    showToast("전역 숨김을 해제했습니다");
+    renderDashboard();
+  });
+  opsMapSelected.querySelector("#mapClearRepBtn")?.addEventListener("click", async () => {
+    await Promise.all([
+      adminWrite("missing_reports/" + encodeURIComponent(p.id), "DELETE"),
+      adminWrite("feedback/" + encodeURIComponent(p.id), "DELETE"),
+    ]);
+    if (fbState.missing_reports) delete fbState.missing_reports[p.id];
+    if (fbState.feedback) delete fbState.feedback[p.id];
+    selectedMapPin = null;
+    showToast("신고 내역을 초기화했습니다");
+    renderDashboard();
+  });
+}
+
+function buildMapPins() {
+  const layer = activeFilter || "reported";
+  const pins = [];
+
+  if (layer === "reported") {
+    const missing = fbState.missing_reports || {};
+    const feedback = fbState.feedback || {};
+    const ids = new Set([...Object.keys(missing), ...Object.keys(feedback)]);
+    for (const id of ids) {
+      const mCnt = Number(missing[id]?.count) || 0;
+      const badCnt = Number(feedback[id]?.bad) || 0;
+      if (!mCnt && !badCnt) continue;
+      const meta = resolveMeta(id);
+      if (!meta.lat || !meta.lng || !matchesQuery(id, meta)) continue;
+      const parts = [];
+      if (mCnt) parts.push("없음 " + mCnt);
+      if (badCnt) parts.push("틀림 " + badCnt);
+      pins.push({
+        id,
+        meta,
+        cls: badCnt >= mCnt ? "report" : "missing",
+        label: parts.join(" · "),
+        sub: meta.sub,
+      });
+    }
+  } else if (layer === "custom") {
+    for (const [id, cw] of Object.entries(fbState.custom || {})) {
+      if (!cw || !cw.lat || !cw.lon) continue;
+      const meta = resolveMeta(id);
+      if (!matchesQuery(id, meta)) continue;
+      pins.push({
+        id,
+        meta,
+        cls: "custom",
+        label: cw.signalType === "car" ? "직접(차량)" : "직접(보행)",
+        sub: cw.dong || "",
+      });
+    }
+  } else if (layer === "hidden") {
+    for (const [id, val] of Object.entries(fbState.admin_hidden || {})) {
+      if (!val) continue;
+      const meta = resolveMeta(id);
+      if (!meta.lat || !meta.lng || !matchesQuery(id, meta)) continue;
+      pins.push({ id, meta, cls: "hidden-pin", label: "전역 숨김", sub: meta.sub });
+    }
+  } else if (layer === "learning") {
+    const learned = collectLearnedRecords();
+    for (const r of learned) {
+      if (r.status === "expired") continue;
+      if (!r.meta.lat || !r.meta.lng || !matchesQuery(r.id, r.meta)) continue;
+      pins.push({
+        id: r.id,
+        meta: r.meta,
+        cls: r.status === "full" ? "learn-full" : "learn-partial",
+        label: r.status === "full" ? "완전학습" : "학습중",
+        sub: r.sampleCycle,
+      });
+    }
+  }
+  return pins;
+}
+
+function drawOpsMapPins() {
+  if (!opsMap || !window.kakao?.maps) return;
+  clearOpsMapOverlays();
+  const pins = buildMapPins();
+  const bounds = new kakao.maps.LatLngBounds();
+
+  for (const p of pins.slice(0, 300)) {
+    const pos = new kakao.maps.LatLng(p.meta.lat, p.meta.lng);
+    bounds.extend(pos);
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "ops-pin " + p.cls;
+    el.textContent = p.meta.name.slice(0, 10) + " · " + p.label;
+    el.addEventListener("click", () => {
+      selectedMapPin = p;
+      opsMap.panTo(pos);
+      renderMapSelectedCard();
+    });
+    const ov = new kakao.maps.CustomOverlay({
+      position: pos,
+      content: el,
+      xAnchor: 0.5,
+      yAnchor: 1,
+      zIndex: 10,
+    });
+    ov.setMap(opsMap);
+    opsOverlays.push(ov);
+  }
+
+  if (pins.length > 0) {
+    opsMap.setBounds(bounds);
+  }
+  admBulkActions.innerHTML = '<span class="adm-badge sky">표시 중: ' + pins.length + '곳</span>';
+  renderMapSelectedCard();
+}
+
+function renderMapTab() {
+  if (!window.kakao?.maps) {
+    opsMapSelected.hidden = false;
+    opsMapSelected.innerHTML = '<div class="adm-empty">카카오 지도 SDK를 불러오는 중이거나 사용할 수 없습니다.</div>';
+    return;
+  }
+  if (!opsMap) {
+    kakao.maps.load(() => {
+      opsMap = new kakao.maps.Map(opsMapEl, {
+        center: new kakao.maps.LatLng(37.48, 126.95),
+        level: 7,
+      });
+      drawOpsMapPins();
+    });
+  } else {
+    setTimeout(() => {
+      opsMap.relayout();
+      drawOpsMapPins();
+    }, 30);
+  }
+}
+
+function renderLearningTab() {
+  const now = Date.now();
+  const records = collectLearnedRecords(now);
+  const seoulRecs = records.filter(r => r.region === "seoul");
+  const ulsanRecs = records.filter(r => r.region === "ulsan");
+  const seoulFull = seoulRecs.filter(r => r.status === "full").length;
+  const seoulPart = seoulRecs.filter(r => r.status === "partial").length;
+  const ulsanFull = ulsanRecs.filter(r => r.status === "full").length;
+  const ulsanPart = ulsanRecs.filter(r => r.status === "partial").length;
+  const expiredRecs = records.filter(r => r.status === "expired");
+
+  if (expiredRecs.length) {
+    const isArmed = armedActionKey === "bulk-clean-expired";
+    admBulkActions.innerHTML =
+      '<button type="button" class="adm-btn ' + (isArmed ? "armed" : "danger") + '" id="btnCleanExpired">' +
+        (isArmed ? "확인: 만료 " + expiredRecs.length + "건 삭제" : "만료된 캐시 " + expiredRecs.length + "건 정리") +
+      '</button>';
+    document.getElementById("btnCleanExpired")?.addEventListener("click", () => {
+      armOrConfirm("bulk-clean-expired", async () => {
+        try {
+          await Promise.all(expiredRecs.slice(0, 60).map(r =>
+            adminWrite("learned_cycles/" + encodeURIComponent(r.region) + "/" + encodeURIComponent(r.id) + "/" + encodeURIComponent(r.slot), "DELETE")
+          ));
+          showToast("만료된 학습 캐시를 정리했습니다");
+          await loadAllData();
+        } catch (err) {
+          showToast(err.message || "정리 실패");
+        }
+      });
+    });
+  }
+
+  const seoulFullPct = Math.min(100, (seoulFull / seoulTotalCount) * 100).toFixed(1);
+  const seoulPartPct = Math.min(100 - Number(seoulFullPct), (seoulPart / seoulTotalCount) * 100).toFixed(1);
+  const ulsanFullPct = Math.min(100, (ulsanFull / ulsanTotalCount) * 100).toFixed(1);
+  const ulsanPartPct = Math.min(100 - Number(ulsanFullPct), (ulsanPart / ulsanTotalCount) * 100).toFixed(1);
+
+  const summaryHtml =
+    '<div class="learn-summary">' +
+      '<div class="learn-card">' +
+        '<div class="learn-card-head"><span>서울 학습 현황</span><span>' + (seoulFull + seoulPart) + ' / ' + seoulTotalCount + '</span></div>' +
+        '<div class="learn-bar"><div class="learn-bar-full" style="width:' + seoulFullPct + '%"></div><div class="learn-bar-part" style="width:' + seoulPartPct + '%"></div></div>' +
+        '<div class="learn-card-sub">완전 학습 ' + seoulFull + '곳 · 학습 중 ' + seoulPart + '곳 (초록=완료, 노랑=전환 대기)</div>' +
+      '</div>' +
+      '<div class="learn-card">' +
+        '<div class="learn-card-head"><span>울산 학습 현황</span><span>' + (ulsanFull + ulsanPart) + ' / ' + ulsanTotalCount + '</span></div>' +
+        '<div class="learn-bar"><div class="learn-bar-full" style="width:' + ulsanFullPct + '%"></div><div class="learn-bar-part" style="width:' + ulsanPartPct + '%"></div></div>' +
+        '<div class="learn-card-sub">완전 학습 ' + ulsanFull + '곳 · 학습 중 ' + ulsanPart + '곳</div>' +
+      '</div>' +
+    '</div>';
+
+  const filtered = records
+    .filter(r => (activeFilter === "all" ? true : r.status === activeFilter))
+    .filter(r => matchesQuery(r.id, r.meta))
+    .sort((a, b) => b.at - a.at);
+
+  if (!filtered.length) {
+    tabContent.innerHTML = summaryHtml + '<div class="adm-empty">해당 조건의 학습 기록이 없습니다.</div>';
+    return;
+  }
+
+  tabContent.innerHTML = summaryHtml + filtered.slice(0, 120).map(r => {
+    const statusBadge = r.status === "full"
+      ? '<span class="adm-badge ok">완전 학습 (' + r.fullCount + '방향)</span>'
+      : r.status === "partial"
+        ? '<span class="adm-badge warn">학습 중 (전환 대기)</span>'
+        : '<span class="adm-badge">만료됨</span>';
+    return (
+      '<div class="adm-item">' +
+        '<div class="adm-item-main">' +
+          '<div class="adm-item-title">' +
+            '<span class="adm-badge sky">' + (r.region === "seoul" ? "서울" : "울산") + '</span>' +
+            '<span>' + escapeHtml(r.meta.name) + '</span>' +
+            statusBadge +
+          '</div>' +
+          '<div class="adm-item-sub">' +
+            (TOD_LABELS[r.slot] || r.slot) + ' · ' + escapeHtml(r.sampleCycle) + ' · ' + fmtAgeSec(r.at, now) +
+          '</div>' +
+        '</div>' +
+        '<div class="adm-item-actions">' +
+          mapLinkHtml(r.meta) +
+          (r.region === "seoul"
+            ? '<button type="button" class="adm-btn" data-act="test-seoul-api" data-id="' + escapeHtml(r.id) + '">API 테스트</button>'
+            : '') +
+          '<button type="button" class="adm-btn danger" data-act="del-learned" data-id="' + escapeHtml(r.region + "|" + r.id + "|" + r.slot) + '">캐시 삭제</button>' +
         '</div>' +
       '</div>'
     );
@@ -592,7 +965,7 @@ tabContent.addEventListener("click", async (e) => {
       showToast("전역 숨김을 해제했습니다");
       renderDashboard();
     } else if (act === "clear-report") {
-      armOrConfirm("clear:" + id, "신고 초기화", "확인: 초기화", async () => {
+      armOrConfirm("clear:" + id, async () => {
         await Promise.all([
           adminWrite("missing_reports/" + encodeURIComponent(id), "DELETE"),
           adminWrite("feedback/" + encodeURIComponent(id), "DELETE"),
@@ -605,7 +978,7 @@ tabContent.addEventListener("click", async (e) => {
     } else if (act === "edit-custom") {
       openEditModal(id);
     } else if (act === "del-custom") {
-      armOrConfirm("del:" + id, "영구 삭제", "확인: 영구 삭제", async () => {
+      armOrConfirm("del:" + id, async () => {
         await Promise.all([
           adminWrite("custom/" + encodeURIComponent(id), "DELETE"),
           adminWrite("anchors/" + encodeURIComponent(id), "DELETE"),
@@ -619,7 +992,7 @@ tabContent.addEventListener("click", async (e) => {
         renderDashboard();
       });
     } else if (act === "reset-manual") {
-      armOrConfirm("reset:" + id, "수동 시간 초기화", "확인: 초기화", async () => {
+      armOrConfirm("reset:" + id, async () => {
         await Promise.all([
           adminWrite("anchors/" + encodeURIComponent(id), "DELETE"),
           adminWrite("cfgs/" + encodeURIComponent(id), "DELETE"),
@@ -629,6 +1002,22 @@ tabContent.addEventListener("click", async (e) => {
         showToast("수동 시간을 초기화했습니다");
         renderDashboard();
       });
+    } else if (act === "del-learned") {
+      const [region, lid, slot] = id.split("|");
+      await adminWrite("learned_cycles/" + encodeURIComponent(region) + "/" + encodeURIComponent(lid) + "/" + encodeURIComponent(slot), "DELETE");
+      if (fbState.learned_cycles?.[region]?.[lid]) delete fbState.learned_cycles[region][lid][slot];
+      showToast("학습 캐시를 삭제했습니다");
+      renderDashboard();
+    } else if (act === "test-seoul-api") {
+      showToast("서울 API 조회 중…");
+      const r = await fetch(SIGNAL_RELAY + "/seoul?itstId=" + encodeURIComponent(id));
+      if (!r.ok) {
+        const j = await r.json().catch(() => null);
+        showToast("API 오류: " + (j?.status || r.status));
+        return;
+      }
+      const arr = await r.json();
+      showToast(Array.isArray(arr) && arr.length ? "서울 API 응답 정상 (데이터 수신)" : "응답 비어 있음");
     }
   } catch (err) {
     showToast(err.message || "작업 실패");
@@ -697,7 +1086,7 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b === btn));
     activeTab = btn.dataset.tab;
-    activeFilter = "all";
+    activeFilter = activeTab === "map" ? "reported" : "all";
     armedActionKey = null;
     renderFilterChips();
     renderTab();
