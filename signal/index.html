@@ -2511,7 +2511,7 @@
           const dirStore = seoulDirOverlays[ix.id];
           const seenKeys = {};
           for (const d of ULSAN_DIRS) {
-            const cwInfo = getDirCrosswalkInfo(ix, d.k);
+            const cwInfo = getDirCrosswalkInfo(ix, d);
             if (!cwInfo) continue;
             if (isPedMode) {
               const st = item ? item[d.k + "PdsgStatNm"] : null;
@@ -2833,6 +2833,37 @@
         if (cnt > 0 && seoulActive && map && map.getLevel() < 6) renderSeoulOverlays();
       } catch (_) {}
     }
+
+    // 1초마다 서울 실시간 남은 초 카운트다운 자동 갱신 (0s 고정 방지)
+    let seoulAutoRetryAt = {};
+    setInterval(() => {
+      if (!seoulActive || !map || document.hidden) return;
+      if (map.getLevel() > 4) return;
+      let hasAnyLive = false;
+      const now = Date.now();
+      for (const id of Object.keys(seoulLive)) {
+        const rec = seoulLive[id];
+        if (!rec || !rec.item) continue;
+        hasAnyLive = true;
+        // 현재 보고 있는 교차로가 0초에 머무르면 15초 쿨다운으로 1회 자동 재보정
+        if (selectedSeoulId === id && now - (rec.fetchedAt || 0) > 15000 && now - (seoulAutoRetryAt[id] || 0) > 15000) {
+          let allZero = true;
+          let saw = false;
+          for (const d of ULSAN_DIRS) {
+            const pCs = rec.item[d.k + "PdsgRmdrCs"];
+            if (pCs != null && Number(pCs) < 30000) {
+              saw = true;
+              if (seoulRemainingSec(pCs, rec.fetchedAt) > 0) { allZero = false; break; }
+            }
+          }
+          if (saw && allZero) {
+            seoulAutoRetryAt[id] = now;
+            fetchSeoulLive(id, true);
+          }
+        }
+      }
+      if (hasAnyLive) renderSeoulOverlays();
+    }, 1000);
 
     function setSeoulMode(on) {
       if (on === seoulActive) return;
