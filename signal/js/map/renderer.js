@@ -2,6 +2,7 @@ import { DIRS, PHASE_COLORS, REGIONS } from "../config.js";
 import {
   getCwGeometry,
   getManualStateForCw,
+  isAdminHidden,
   isSeoulLearnedPreloaded,
   loadHiddenSet,
 } from "../api/firebase.js";
@@ -190,7 +191,7 @@ function renderRegionBubbles(map, now) {
   const isPed = store.signalMode === "ped";
   const anyangCount = isPed
     ? store.allCrosswalks.filter(cw => {
-        if (!cw.lat || !cw.lon || hidden.has(cw.id)) return false;
+        if (!cw.lat || !cw.lon || hidden.has(cw.id) || isAdminHidden(cw.id)) return false;
         if (cw.hasSignal === false && !cw.custom) return false;
         if (store.onlyIntersections && cw.isIntersection === false && !cw.custom) return false;
         if (store.onlyCalibrated && !getManualStateForCw(cw, now).anchor) return false;
@@ -293,7 +294,7 @@ function renderAnyangViewport(map, sw, ne, lv, now) {
   const activeIds = new Set();
 
   for (const cw of store.allCrosswalks) {
-    if (!cw.lat || !cw.lon || hidden.has(cw.id)) continue;
+    if (!cw.lat || !cw.lon || hidden.has(cw.id) || isAdminHidden(cw.id)) continue;
     if (cw.hasSignal === false && !cw.custom) continue;
     const cwMode = cw.signalType === "car" ? "car" : "ped";
     if (cwMode !== store.signalMode) continue;
@@ -448,6 +449,7 @@ function renderSeoulViewport(map, sw, ne, lv, now) {
   const maxShown = lv <= 4 ? 140 : 180;
   const inView = [];
   for (const ix of store.seoulMap) {
+    if (isAdminHidden(ix.id) || isAdminHidden("seoul_" + ix.id)) continue;
     if (ix.lat >= minLat && ix.lat <= maxLat && ix.lng >= minLng && ix.lng <= maxLng) {
       const extracted = extractSeoulSignals(store.seoulLive[ix.id], store.learnedMem["seoul:" + ix.id], now);
       const manualCheck = !extracted.hasData ? getManualStateForCw({ id: "seoul_" + ix.id }, now) : null;
@@ -742,6 +744,7 @@ function renderUlsanViewport(map, sw, ne, lv, now) {
   for (const ix of store.ulsanMap) {
     if (ix.lat < sw.getLat() || ix.lat > ne.getLat() || ix.lng < sw.getLng() || ix.lng > ne.getLng()) continue;
     const id = String(ix.crsrdId);
+    if (isAdminHidden(id) || isAdminHidden("ulsan_" + id)) continue;
     const extracted = extractUlsanSignals(
       store.ulsanLive[id],
       store.ulsanPrevLive[id],
@@ -883,7 +886,7 @@ export function syncViewport({ fromTick = false } = {}) {
 
     if (isPed) {
       for (const cw of store.allCrosswalks) {
-        if (!cw.lat || !cw.lon || hidden.has(cw.id)) continue;
+        if (!cw.lat || !cw.lon || hidden.has(cw.id) || isAdminHidden(cw.id)) continue;
         if (cw.hasSignal === false && !cw.custom) continue;
         if (store.onlyIntersections && cw.isIntersection === false && !cw.custom) continue;
         if (store.onlyCalibrated && !getManualStateForCw(cw, now).anchor) continue;

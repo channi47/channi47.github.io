@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0f17">
+  <title>실시간 신호등 — 관리자</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="css/tokens.css?v=20270101o">
+  <link rel="stylesheet" href="css/admin.css?v=20270101o">
+</head>
+<body>
+  <div class="admin-shell">
+    <header class="admin-header">
+      <div class="ah-left">
+        <a href="./" class="ah-home-btn">← 지도로 돌아가기</a>
+        <h1 class="ah-title">신호등 관리자</h1>
+      </div>
+      <div class="ah-right" id="ahUserBox" hidden>
+        <span class="ah-uid" id="ahUserInfo"></span>
+        <button type="button" class="adm-btn ghost" id="btnCopyUid">UID 복사</button>
+        <button type="button" class="adm-btn ghost" id="btnRefreshData">새로고침</button>
+        <button type="button" class="adm-btn danger" id="btnLogout">로그아웃</button>
+      </div>
+    </header>
+
+    <!-- Login Card (shown when unauthenticated) -->
+    <main id="loginSection" class="login-wrap">
+      <form id="loginForm" class="login-card">
+        <h2>관리자 로그인</h2>
+        <p class="login-desc">
+          Firebase Authentication 계정으로 로그인한 본인만 신고 처리, 신호등 수정·삭제, 전역 숨김을 실행할 수 있습니다.
+        </p>
+
+        <label class="adm-field">
+          <span>Firebase Web API Key</span>
+          <input id="inpApiKey" type="password" autocomplete="off" placeholder="AIzaSy... (이 기기에만 저장됨)" required>
+        </label>
+
+        <label class="adm-field">
+          <span>관리자 이메일</span>
+          <input id="inpEmail" type="email" autocomplete="username" placeholder="admin@example.com" required>
+        </label>
+
+        <label class="adm-field">
+          <span>비밀번호</span>
+          <input id="inpPassword" type="password" autocomplete="current-password" placeholder="비밀번호 입력" required>
+        </label>
+
+        <div id="loginError" class="login-err" hidden></div>
+        <button type="submit" class="adm-btn primary full" id="btnLoginSubmit">로그인</button>
+
+        <details class="login-help">
+          <summary>처음 설정하는 방법</summary>
+          <ol>
+            <li>Firebase Console → <b>Authentication</b>에서 <b>이메일/비밀번호</b> 로그인을 켜고 본인 계정을 1개 만드세요.</li>
+            <li>프로젝트 설정(톱니바퀴) → <b>웹 API 키</b>를 복사해 위 첫 칸에 넣으세요.</li>
+            <li>로그인 후 상단 <b>UID 복사</b>를 눌러 복사한 값을 <code>firebase.rules.json</code>의 <code>REPLACE_WITH_YOUR_ADMIN_UID</code>에 넣고 규칙을 게시하세요.</li>
+          </ol>
+        </details>
+      </form>
+    </main>
+
+    <!-- Dashboard (shown only after authentication) -->
+    <main id="dashSection" class="dash-wrap" hidden>
+      <section class="stats-grid" id="statsGrid"></section>
+
+      <nav class="tab-bar" role="tablist">
+        <button type="button" class="tab-btn active" data-tab="reports">신고·제보함</button>
+        <button type="button" class="tab-btn" data-tab="custom">직접 등록 관리</button>
+        <button type="button" class="tab-btn" data-tab="hidden">전역 숨김 목록</button>
+        <button type="button" class="tab-btn" data-tab="manual">수동 시간·학습 캐시</button>
+      </nav>
+
+      <div class="tab-toolbar">
+        <input id="admSearch" type="search" class="adm-search" placeholder="이름, 동, ID로 검색…">
+      </div>
+
+      <section id="tabContent" class="tab-content"></section>
+    </main>
+  </div>
+
+  <div id="admToast" class="adm-toast" role="status" aria-live="polite"></div>
+  <script type="module" src="js/admin.js?v=20270101o"></script>
+</body>
+</html>

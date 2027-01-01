@@ -8,7 +8,7 @@ import {
   isUsableLearnedSnapshot,
 } from "../signal-engine.js";
 import { store } from "../state.js";
-import { getManualStateForCw } from "../api/firebase.js";
+import { getManualStateForCw, isAdminHidden } from "../api/firebase.js";
 import { getMapCenter, panToLocation } from "../map/kakao-map.js";
 
 function getSearchItemSignal(it, now) {
@@ -195,7 +195,8 @@ export function initSearchUI({ onSelectLocation, onEnsureDatasets }) {
       ? { lat: store.gps.lat, lng: store.gps.lng }
       : getMapCenter();
 
-    currentItems = searchLocations(store.searchIndex, q, ref, 20, store.signalMode);
+    currentItems = searchLocations(store.searchIndex, q, ref, 20, store.signalMode)
+      .filter(it => !isAdminHidden(it.id) && !isAdminHidden(it.region + "_" + it.id));
     activeIdx = currentItems.length ? 0 : -1;
 
     const modeLabel = store.signalMode === "ped" ? "보행" : "차량";

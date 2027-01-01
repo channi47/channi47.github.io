@@ -61,6 +61,22 @@
           }
         }
       },
+      "feedback": {
+        "$id": {
+          ".write": "newData.val() === null || (newData.hasChildren(['ok', 'bad']) && newData.child('ok').isNumber() && newData.child('ok').val() >= 0 && newData.child('bad').isNumber() && newData.child('bad').val() >= 0)"
+        }
+      },
+      "missing_reports": {
+        "$id": {
+          ".write": "newData.val() === null || (newData.hasChildren(['count']) && newData.child('count').isNumber() && newData.child('count').val() >= 0)"
+        }
+      },
+      "admin_hidden": {
+        ".write": "auth != null && auth.uid === 'REPLACE_WITH_YOUR_ADMIN_UID'",
+        "$id": {
+          ".validate": "newData.val() === null || newData.isBoolean()"
+        }
+      },
       "state": {
         "learned_cycles": {
           ".read": true,

@@ -56,6 +56,10 @@ export function resetAllHidden() {
   store.emit("anyang:changed");
 }
 
+export function isAdminHidden(id) {
+  return !!(fbState.admin_hidden && fbState.admin_hidden[String(id)]);
+}
+
 export function loadGroups() {
   const g = readLS(LS_KEYS.groups, {});
   return g && typeof g === "object" ? g : {};
@@ -354,7 +358,19 @@ export function startFirebaseSync() {
     .then(r => (r.ok ? r.json() : null))
     .then(data => {
       if (data && typeof data === "object") {
-        fbState = { anchors: {}, cfgs: {}, positions: {}, custom: {}, hidden: {}, groups: {}, tod: {}, ...data };
+        fbState = {
+          anchors: {},
+          cfgs: {},
+          positions: {},
+          custom: {},
+          hidden: {},
+          admin_hidden: {},
+          feedback: {},
+          missing_reports: {},
+          groups: {},
+          tod: {},
+          ...data,
+        };
         applyFbMirror();
       }
       setConnected(true);
