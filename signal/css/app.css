@@ -160,6 +160,10 @@ button:focus-visible, input:focus-visible {
   color: var(--text-dim);
   font-weight: 500;
 }
+.search-box input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
 .search-clear {
   width: 24px;
   height: 24px;
