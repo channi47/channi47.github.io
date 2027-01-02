@@ -99,6 +99,21 @@
           ".write": "newData.val() === null || (newData.hasChildren(['id', 'lastSeen']) && newData.child('id').isString() && newData.child('id').val().length <= 64 && newData.child('lastSeen').isNumber())"
         }
       },
+      "verify_reports": {
+        "latest": {
+          ".write": "newData.val() === null || (newData.hasChildren(['at', 'checked']) && newData.child('at').isNumber() && newData.child('checked').isNumber())"
+        },
+        "items": {
+          "$id": {
+            ".write": "newData.val() === null || (newData.hasChildren(['id', 'at', 'status']) && newData.child('id').isString() && newData.child('at').isNumber() && newData.child('status').isString())"
+          }
+        }
+      },
+      "auto_learn_quota": {
+        "$day": {
+          ".write": "newData.val() === null || (newData.hasChildren(['used', 'at']) && newData.child('used').isNumber() && newData.child('used').val() >= 0 && newData.child('at').isNumber())"
+        }
+      },
       "state": {
         "learned_cycles": {
           ".read": true,

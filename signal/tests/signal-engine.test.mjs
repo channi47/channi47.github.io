@@ -6,8 +6,10 @@ import { fileURLToPath } from "node:url";
 
 import {
   calibrateManualCycleOnSync,
+  comparePredictedVsLive,
   computeManualState,
   computeWalkAdvice,
+  extractSeoulDirMap,
   extractSeoulSignals,
   extractUlsanSignals,
   fmtMMSS,
@@ -275,4 +277,32 @@ test("calibrateManualCycleOnSync auto-corrects +1s and -1s cycle drift after mul
     baseTs + 120 * 1000
   );
   assert.equal(tooSoon, null);
+});
+
+test("comparePredictedVsLive scores exact match as passed and >=3s error as drifted", () => {
+  const t0 = new Date("2027-01-02T11:00:00+09:00").getTime();
+  const slot = getTodSlot(t0);
+  const learnedRec = {
+    slot,
+    at: t0,
+    dirs: {
+      nt_ped: { phase: "green", remSec: 30, at: t0, greenSec: 30, redSec: 90 },
+    },
+  };
+
+  // 10s later -> predicted green 20s (200 deciseconds)
+  const t1 = t0 + 10 * 1000;
+  const liveOk = { ntPdsgStatNm: "protected-Movement-Allowed", ntPdsgRmdrCs: 200 };
+  const cmpOk = comparePredictedVsLive(learnedRec, liveOk, t1);
+  assert.equal(cmpOk.status, "passed");
+  assert.equal(cmpOk.avgDiffSec, 0);
+
+  // If live reports 15s (150 deciseconds), diff is 5s -> drifted
+  const liveDrift = { ntPdsgStatNm: "protected-Movement-Allowed", ntPdsgRmdrCs: 150 };
+  const cmpDrift = comparePredictedVsLive(learnedRec, liveDrift, t1);
+  assert.equal(cmpDrift.status, "drifted");
+  assert.equal(cmpDrift.maxDiffSec, 5);
+
+  const dirMap = extractSeoulDirMap(liveOk, t1);
+  assert.deepEqual(dirMap.nt_ped, { phase: "green", sec: 20 });
 });

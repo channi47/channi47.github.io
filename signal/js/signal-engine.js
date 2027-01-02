@@ -656,3 +656,78 @@ export function getCarDriveDeg(dirKey) {
   const d = DIR_BY_KEY[dirKey];
   return (((d ? d.angle : 0) + 180) % 360);
 }
+
+/**
+ * Extract raw phase+sec direction map from a Seoul T-Data 10381 item for cycle learning.
+ */
+export function extractSeoulDirMap(item, fetchedAt = Date.now()) {
+  const dirMap = {};
+  if (!item) return dirMap;
+  for (const d of DIRS) {
+    for (const spec of SEOUL_KINDS) {
+      const st = item[d.k + spec.suf + "StatNm"];
+      const cs = item[d.k + spec.suf + "RmdrCs"];
+      if (!st) continue;
+      const sec = parseSeoulSec(cs, fetchedAt, fetchedAt);
+      if (sec !== null) {
+        dirMap[d.k + "_" + spec.kind] = { phase: parsePhase(st), sec };
+      }
+    }
+  }
+  return dirMap;
+}
+
+/**
+ * Compare learned prediction against a fresh live Seoul API item.
+ * Passes when all comparable directions match color and are within +-2 seconds.
+ */
+export function comparePredictedVsLive(learnedRec, liveItem, now = Date.now()) {
+  const pred = extractSeoulSignals(null, learnedRec, now);
+  const live = extractSeoulSignals({ item: liveItem, fetchedAt: now }, null, now);
+  const liveByKey = new Map(live.signals.map(s => [s.key, s]));
+
+  const samples = [];
+  let colorMatches = 0;
+  let passedCount = 0;
+  let sumDiff = 0;
+  let maxDiffSec = 0;
+
+  for (const p of pred.signals) {
+    const l = liveByKey.get(p.key);
+    if (!l || p.sec == null || l.sec == null) continue;
+    const colorMatch = p.phase === l.phase;
+    const diffSec = Math.abs(p.sec - l.sec);
+    const passed = colorMatch && diffSec <= 2;
+    if (colorMatch) colorMatches++;
+    if (passed) passedCount++;
+    sumDiff += diffSec;
+    if (diffSec > maxDiffSec) maxDiffSec = diffSec;
+    samples.push({
+      key: p.key,
+      label: (p.dir?.label || p.dirKey) + " " + p.label,
+      predPhase: p.phase,
+      predSec: p.sec,
+      livePhase: l.phase,
+      liveSec: l.sec,
+      diffSec,
+      colorMatch,
+      passed,
+    });
+  }
+
+  const compared = samples.length;
+  const avgDiffSec = compared ? Math.round((sumDiff / compared) * 10) / 10 : null;
+  const status = compared === 0
+    ? "no_pred"
+    : (colorMatches === compared && maxDiffSec <= 2 ? "passed" : "drifted");
+
+  return {
+    compared,
+    colorMatches,
+    passedCount,
+    avgDiffSec,
+    maxDiffSec: compared ? maxDiffSec : null,
+    status,
+    samples: samples.slice(0, 6),
+  };
+}

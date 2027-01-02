@@ -1,5 +1,12 @@
 import { DATA_URLS, FB_STATE_BASE, LEARNED_TTL_MS, SIGNAL_RELAY, TOD_LABELS } from "./config.js";
-import { fmtAgeSec, getTodSlot } from "./signal-engine.js";
+import {
+  comparePredictedVsLive,
+  extractSeoulDirMap,
+  fmtAgeSec,
+  getTodSlot,
+  hasFullLearnedCycle,
+  updateLearnedSnapshot,
+} from "./signal-engine.js";
 
 const LS_ADMIN_API_KEY = "sig_admin_fb_api_key";
 const LS_ADMIN_SESSION = "sig_admin_fb_session";
@@ -45,9 +52,10 @@ const SECTIONS = {
   },
   learning: {
     title: "학습 · API 관제",
-    desc: "서울·울산 실시간 API 자동 주기 학습 현황을 모니터링합니다",
+    desc: "서울·울산 자동 학습 진행률, 예측 정확도 검증 방법, 일일 API 여유량을 관리합니다",
     subtabs: [
-      { tab: "learning", filter: "all", label: "학습 현황" },
+      { tab: "learning", filter: "verify", label: "자동 검증 · 커버리지" },
+      { tab: "learning", filter: "all", label: "교차로별 학습 현황" },
     ],
   },
 };
@@ -515,6 +523,9 @@ function renderSectionChrome() {
     } else if (isAct && st.tab === "users") {
       const visitorSubFilters = new Set(["visitors", "v_online", "v_today", "v_active", "v_browse", "v_blocked"]);
       isAct = st.filter === "visitors" ? visitorSubFilters.has(activeFilter) : activeFilter === st.filter;
+    } else if (isAct && st.tab === "learning") {
+      const verifyFilters = new Set(["verify", "verify_passed", "verify_drifted"]);
+      isAct = st.filter === "verify" ? verifyFilters.has(activeFilter) : !verifyFilters.has(activeFilter);
     }
     return '<button type="button" class="subtab-btn' + (isAct ? " active" : "") + '" data-st-idx="' + idx + '">' + st.label + '</button>';
   }).join("");
@@ -547,12 +558,20 @@ function renderFilterChips() {
       { k: "learning", label: "학습 진행/완료" },
     ];
   } else if (activeTab === "learning") {
-    chips = [
-      { k: "all", label: "전체" },
-      { k: "partial", label: "학습 중" },
-      { k: "full", label: "완전 학습" },
-      { k: "expired", label: "만료됨" },
-    ];
+    if (["verify", "verify_passed", "verify_drifted"].includes(activeFilter)) {
+      chips = [
+        { k: "verify", label: "전체 검증" },
+        { k: "verify_passed", label: "통과만 (±2초)" },
+        { k: "verify_drifted", label: "오차 재보정만" },
+      ];
+    } else {
+      chips = [
+        { k: "all", label: "전체" },
+        { k: "partial", label: "학습 중" },
+        { k: "full", label: "완전 학습" },
+        { k: "expired", label: "만료됨" },
+      ];
+    }
   } else if (activeTab === "custom") {
     chips = [
       { k: "all", label: "전체" },
@@ -964,6 +983,149 @@ function renderMapTab() {
   }
 }
 
+let verifyBatchRunning = false;
+
+function getKstDateStr(now = Date.now()) {
+  const kst = new Date(now + 9 * 3600 * 1000);
+  return kst.toISOString().slice(0, 10);
+}
+
+async function runAdminSeoulVerifyBatch(limit = 10) {
+  if (verifyBatchRunning) return;
+  verifyBatchRunning = true;
+  const btn = document.getElementById("btnRunVerifyNow");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "서울 API 학습·검증 실행 중…";
+  }
+  try {
+    const now = Date.now();
+    const day = getKstDateStr(now);
+    const slot = getTodSlot(now);
+    const quotaRec = fbState.auto_learn_quota?.[day] || { used: 0, exhausted: false };
+    let dailyUsed = Number(quotaRec.used) || 0;
+    const DAILY_LIMIT = 450;
+    if (quotaRec.exhausted || dailyUsed >= DAILY_LIMIT) {
+      showToast("오늘 자동 학습 일일 한도(450회)에 도달해 사용자 트래픽을 보호합니다");
+      return;
+    }
+
+    const seoulLearnedMap = fbState.learned_cycles?.seoul || fbState.state?.learned_cycles?.seoul || {};
+    const verifyItems = fbState.verify_reports?.items || {};
+    const allSeoulIds = Array.from(catalogById.entries())
+      .filter(([k, v]) => v && v.region === "서울" && !String(k).startsWith("seoul_"))
+      .map(([k, v]) => ({ id: String(k), name: v.name }));
+
+    const fullList = [];
+    const continueList = [];
+    const freshList = [];
+
+    for (const ix of allSeoulIds) {
+      const bySlot = seoulLearnedMap[ix.id] || {};
+      const rec = bySlot[slot] || null;
+      if (hasFullLearnedCycle(rec, now, LEARNED_TTL_MS)) {
+        fullList.push({ ...ix, rec, lastV: verifyItems[ix.id]?.at || 0 });
+      } else if (rec || Object.keys(bySlot).length) {
+        continueList.push({ ...ix, rec, lastAt: rec?.at || 0 });
+      } else {
+        freshList.push({ ...ix, rec: null });
+      }
+    }
+
+    fullList.sort((a, b) => a.lastV - b.lastV);
+    continueList.sort((a, b) => b.lastAt - a.lastAt);
+
+    const targets = [
+      ...fullList.slice(0, Math.ceil(limit / 2)).map(x => ({ ...x, verify: true })),
+      ...continueList.slice(0, limit).map(x => ({ ...x, verify: false })),
+      ...freshList.slice(0, limit).map(x => ({ ...x, verify: false })),
+    ].slice(0, limit);
+
+    let runCalls = 0;
+    let checked = 0;
+    let passed = 0;
+    let drifted = 0;
+    let learnedUpdated = 0;
+    let exhausted = false;
+
+    for (const t of targets) {
+      if (dailyUsed >= DAILY_LIMIT) break;
+      runCalls++;
+      dailyUsed++;
+      const r = await fetch(SIGNAL_RELAY + "/seoul?itstId=" + encodeURIComponent(t.id));
+      if (!r.ok) {
+        const body = await r.json().catch(() => null);
+        if ((body?.status || r.status) === 429) {
+          exhausted = true;
+          break;
+        }
+        continue;
+      }
+      const arr = await r.json();
+      const item = Array.isArray(arr) && arr.length ? arr[0] : null;
+      if (!item) continue;
+      const fetchNow = Date.now();
+      const dirMap = extractSeoulDirMap(item, fetchNow);
+      if (Object.keys(dirMap).length) {
+        const { snapshot, changed } = updateLearnedSnapshot(t.rec, dirMap, fetchNow, slot);
+        await adminWrite("learned_cycles/seoul/" + encodeURIComponent(t.id) + "/" + slot, "PUT", snapshot);
+        if (changed) learnedUpdated++;
+      }
+      if (t.verify && t.rec) {
+        const cmp = comparePredictedVsLive(t.rec, item, fetchNow);
+        if (cmp.compared > 0) {
+          checked++;
+          if (cmp.status === "passed") passed++;
+          else if (cmp.status === "drifted") drifted++;
+          await adminWrite("verify_reports/items/" + encodeURIComponent(t.id), "PUT", {
+            id: t.id,
+            name: t.name || t.id,
+            region: "seoul",
+            slot,
+            at: fetchNow,
+            source: "admin",
+            status: cmp.status,
+            compared: cmp.compared,
+            colorMatches: cmp.colorMatches,
+            passedCount: cmp.passedCount,
+            avgDiffSec: cmp.avgDiffSec,
+            maxDiffSec: cmp.maxDiffSec,
+            samples: cmp.samples,
+          });
+        }
+      }
+    }
+
+    const endNow = Date.now();
+    await adminWrite("auto_learn_quota/" + day, "PUT", {
+      used: dailyUsed,
+      exhausted,
+      limit: DAILY_LIMIT,
+      at: endNow,
+    });
+    await adminWrite("verify_reports/latest", "PUT", {
+      at: endNow,
+      slot,
+      source: "admin",
+      checked,
+      passed,
+      drifted,
+      learnedUpdated,
+      runCalls,
+      dailyUsed,
+      dailyLimit: DAILY_LIMIT,
+      exhausted,
+    });
+
+    showToast("실행 완료: " + runCalls + "곳 조회 · 검증 " + checked + "곳 (통과 " + passed + ", 재보정 " + drifted + ")");
+    await loadAllData();
+  } catch (err) {
+    showToast(err.message || "실행 중 오류");
+  } finally {
+    verifyBatchRunning = false;
+  }
+}
+
 function renderLearningTab() {
   const now = Date.now();
   const records = collectLearnedRecords(now);
@@ -974,6 +1136,134 @@ function renderLearningTab() {
   const ulsanFull = ulsanRecs.filter(r => r.status === "full").length;
   const ulsanPart = ulsanRecs.filter(r => r.status === "partial").length;
   const expiredRecs = records.filter(r => r.status === "expired");
+
+  if (["verify", "verify_passed", "verify_drifted"].includes(activeFilter)) {
+    const day = getKstDateStr(now);
+    const curSlot = getTodSlot(now);
+    const quotaRec = fbState.auto_learn_quota?.[day] || {};
+    const dailyUsed = Number(quotaRec.used) || 0;
+    const dailyLimit = Number(quotaRec.limit) || 450;
+    const latestRun = fbState.verify_reports?.latest || null;
+    const verifyItemsMap = fbState.verify_reports?.items || {};
+    const verifyList = Object.values(verifyItemsMap).filter(Boolean).sort((a, b) => (b.at || 0) - (a.at || 0));
+
+    // Per-TOD slot coverage across Seoul
+    const seoulTrees = [fbState.learned_cycles?.seoul || {}, fbState.state?.learned_cycles?.seoul || {}];
+    const slotCounts = { morning: 0, day: 0, evening: 0, night: 0 };
+    const uniqueLearnedSeoul = new Set();
+    for (const tree of seoulTrees) {
+      for (const [id, slotsObj] of Object.entries(tree)) {
+        if (!slotsObj || typeof slotsObj !== "object") continue;
+        uniqueLearnedSeoul.add(id);
+      }
+    }
+    for (const id of uniqueLearnedSeoul) {
+      const mergedSlots = { ...(seoulTrees[1][id] || {}), ...(seoulTrees[0][id] || {}) };
+      for (const sk of ["morning", "day", "evening", "night"]) {
+        if (mergedSlots[sk] && mergedSlots[sk].dirs && Object.keys(mergedSlots[sk].dirs).length) {
+          slotCounts[sk]++;
+        }
+      }
+    }
+
+    const totalVerified = verifyList.length;
+    const passedTotal = verifyList.filter(v => v.status === "passed").length;
+    const driftedTotal = verifyList.filter(v => v.status === "drifted").length;
+    const passRate = totalVerified ? ((passedTotal / totalVerified) * 100).toFixed(1) : "—";
+    const avgErrs = verifyList.map(v => v.avgDiffSec).filter(x => typeof x === "number");
+    const overallAvgDiff = avgErrs.length ? (avgErrs.reduce((a, b) => a + b, 0) / avgErrs.length).toFixed(1) : "—";
+    const covPct = Math.min(100, (uniqueLearnedSeoul.size / seoulTotalCount) * 100).toFixed(1);
+
+    admBulkActions.innerHTML =
+      '<button type="button" class="adm-btn primary" id="btnRunVerifyNow"' + (verifyBatchRunning ? " disabled" : "") + '>' +
+        (verifyBatchRunning ? "실행 중…" : "지금 이어서 학습·검증 (10곳)") +
+      '</button>';
+    document.getElementById("btnRunVerifyNow")?.addEventListener("click", () => runAdminSeoulVerifyBatch(10));
+
+    const methodHtml =
+      '<div class="learn-card" style="margin-bottom:12px;">' +
+        '<div class="learn-card-head"><span>자동 학습 · 정확도 검증 방법</span><span class="adm-badge ok">2시간마다 자동 실행 (GitHub Actions)</span></div>' +
+        '<div class="adm-meta-row" style="margin-top:8px;">' +
+          '<span class="adm-meta-chip">1. 예측 vs 실제 서울 API(T-Data) 방향별 1:1 대조</span>' +
+          '<span class="adm-meta-chip">2. 색상 일치 + 오차 ±2초 이내면 검증 통과</span>' +
+          '<span class="adm-meta-chip">3. 오차 3초 이상 시 즉시 최신 주기로 재보정(EMA 0.6/0.4)</span>' +
+          '<span class="adm-meta-chip">4. 일일 한도 1,000회 중 자동 러너 최대 450회 제한 (사용자 550회+ 보호)</span>' +
+        '</div>' +
+        (latestRun
+          ? '<div class="adm-item-sub" style="margin-top:8px;">최근 실행 (' + (latestRun.source === "admin" ? "관리자 수동" : "자동 스케줄") + '): ' +
+              fmtDate(latestRun.at, true) + ' · 조회 ' + (latestRun.runCalls || 0) + '곳 · 검증 ' + (latestRun.checked || 0) + '곳 (통과 ' + (latestRun.passed || 0) + ', 재보정 ' + (latestRun.drifted || 0) + ') · 학습 갱신 ' + (latestRun.learnedUpdated || 0) + '곳</div>'
+          : '<div class="adm-item-sub" style="margin-top:8px;">아직 백그라운드 검증 실행 기록이 없습니다. 위 버튼을 누르면 지금 바로 10곳을 검증·학습할 수 있습니다.</div>') +
+      '</div>';
+
+    const progressHtml =
+      '<div class="learn-summary">' +
+        '<div class="learn-card">' +
+          '<div class="learn-card-head"><span>서울 전체 누적 학습 커버리지</span><span>' + uniqueLearnedSeoul.size + ' / ' + seoulTotalCount + ' (' + covPct + '%)</span></div>' +
+          '<div class="learn-bar"><div class="learn-bar-full" style="width:' + covPct + '%"></div></div>' +
+          '<div class="learn-card-sub">현재 시간대(' + (TOD_LABELS[curSlot] || curSlot) + '): 완료 ' + seoulFull + ' · 진행 중 ' + seoulPart + ' · 만료 ' + seoulRecs.filter(r => r.status === "expired").length + '</div>' +
+          '<div class="adm-meta-row" style="margin-top:6px;">' +
+            '<span class="adm-meta-chip">출근(07-10): ' + slotCounts.morning + '곳</span>' +
+            '<span class="adm-meta-chip">낮(10-17): ' + slotCounts.day + '곳</span>' +
+            '<span class="adm-meta-chip">퇴근(17-21): ' + slotCounts.evening + '곳</span>' +
+            '<span class="adm-meta-chip">심야(21-07): ' + slotCounts.night + '곳</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="learn-card">' +
+          '<div class="learn-card-head"><span>예측 정확도 검증 현황</span><span>누적 ' + totalVerified + '곳 검증됨</span></div>' +
+          '<div class="adm-meta-row" style="margin-top:8px;">' +
+            '<span class="adm-meta-chip" style="color:var(--green);">통과율: ' + passRate + '% (' + passedTotal + '/' + totalVerified + ')</span>' +
+            '<span class="adm-meta-chip" style="color:var(--yellow);">오차 재보정: ' + driftedTotal + '곳</span>' +
+            '<span class="adm-meta-chip">평균 오차: ±' + overallAvgDiff + '초</span>' +
+            '<span class="adm-meta-chip">오늘 자동 API: ' + dailyUsed + ' / ' + dailyLimit + '회' + (quotaRec.exhausted ? ' (한도 도달)' : '') + '</span>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    const filteredVerify = verifyList.filter(v => {
+      if (activeFilter === "verify_passed" && v.status !== "passed") return false;
+      if (activeFilter === "verify_drifted" && v.status !== "drifted") return false;
+      const meta = resolveMeta(v.id);
+      return matchesQuery(v.id, meta);
+    });
+
+    if (!filteredVerify.length) {
+      tabContent.innerHTML = methodHtml + progressHtml + '<div class="adm-empty">아직 교차로별 검증 로그가 없습니다. 상단 <b>지금 이어서 학습·검증 (10곳)</b>을 눌러 바로 확인해 보세요.</div>';
+      return;
+    }
+
+    tabContent.innerHTML = methodHtml + progressHtml + filteredVerify.slice(0, 120).map(v => {
+      const meta = resolveMeta(v.id);
+      const isOk = v.status === "passed";
+      const samplesHtml = Array.isArray(v.samples) && v.samples.length
+        ? '<div class="adm-meta-row">' + v.samples.map(s =>
+            '<span class="adm-meta-chip" style="color:' + (s.passed ? "var(--green)" : "var(--yellow)") + ';">' +
+              escapeHtml(s.label) + ': 예측 ' + escapeHtml(s.predPhase) + ' ' + s.predSec + '초 vs 실제 ' + escapeHtml(s.livePhase) + ' ' + s.liveSec + '초 (' + s.diffSec + '초차)' +
+            '</span>'
+          ).join("") + '</div>'
+        : '';
+      return (
+        '<div class="adm-item ' + (isOk ? "is-online" : "is-urgent") + '">' +
+          '<div class="adm-item-main">' +
+            '<div class="adm-item-title">' +
+              (isOk ? '<span class="adm-badge ok">검증 통과 (±2초)</span>' : '<span class="adm-badge warn">오차 감지 · 재보정됨</span>') +
+              '<span>' + escapeHtml(v.name || meta.name) + '</span>' +
+              '<span class="adm-badge sky">' + (TOD_LABELS[v.slot] || v.slot || "—") + '</span>' +
+              '<span class="adm-badge">색 일치 ' + (v.colorMatches || 0) + '/' + (v.compared || 0) + '</span>' +
+              (v.avgDiffSec != null ? '<span class="adm-badge">평균 오차 ±' + v.avgDiffSec + '초</span>' : '') +
+              '<span class="adm-badge">' + (v.source === "admin" ? "관리자 실행" : "자동 스케줄") + '</span>' +
+            '</div>' +
+            samplesHtml +
+            '<div class="adm-item-sub">ID ' + escapeHtml(v.id) + ' · 검증 시각: ' + fmtDate(v.at, true) + ' (' + fmtAgeSec(v.at, now) + ')</div>' +
+          '</div>' +
+          '<div class="adm-item-actions">' +
+            mapLinkHtml(meta) +
+            '<button type="button" class="adm-btn" data-act="test-seoul-api" data-id="' + escapeHtml(v.id) + '">API 재조회</button>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join("");
+    return;
+  }
 
   if (expiredRecs.length) {
     const isArmed = armedActionKey === "bulk-clean-expired";

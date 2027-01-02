@@ -1,0 +1,22 @@
+name: Auto Learn & Verify Seoul Signals
+
+on:
+  schedule:
+    # Run every 2 hours to continue learning & verify predictions within safe daily quota
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+
+jobs:
+  auto-learn-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run Seoul auto-learning and prediction verification
+        run: node signal/scripts/auto_learn_verify.mjs
